@@ -5,12 +5,13 @@ import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ObjectClass, StringClass } from "../../system/javalang/ObjectClassStringClass.ts";
 import { IWorld } from "../IWorld.ts";
 import { IGNGEventListener } from "./IGNGEventListener.ts";
+import { SystemClassKeys } from "../../../types/RuntimeNames.ts";
 
 export class GNGEreignisbehandlung extends ObjectClass implements IGNGEventListener {
 
     static __javaDeclarations: LibraryDeclarations = [
-        { type: "declaration", signature: "class Ereignisbehandlung extends Object", comment: "Zugriff auf Ereignisse einschließlich Taktgeber (Graphics'n Games-Bibliothek (Cornelsen-Verlag))" },
-        { type: "method", signature: "Ereignisbehandlung()", java: GNGEreignisbehandlung.prototype._cj$_constructor_$Ereignisbehandlung$, comment: "Instanziert ein neues Ereignisbehandlungs-Objekt." },
+        { type: "declaration", signature: "class Ereignisbehandlung extends Object", comment: "Zugriff auf Ereignisse einschließlich Taktgeber (Graphics'n'Games-Bibliothek (Cornelsen-Verlag))" },
+        { type: "method", signature: "Ereignisbehandlung()", java: GNGEreignisbehandlung.prototype._cj$_constructor_$Ereignisbehandlung$, comment: "Instanziiert ein neues Ereignisbehandlungs-Objekt." },
 
         { type: "method", signature: "void Starten()", native: GNGEreignisbehandlung.prototype._Starten, comment: "Zeitgeber starten." },
         { type: "method", signature: "void Anhalten()", native: GNGEreignisbehandlung.prototype._Anhalten, comment: "Zeitgeber anhalten." },
@@ -33,7 +34,7 @@ export class GNGEreignisbehandlung extends ObjectClass implements IGNGEventListe
 
         this.world = t.scheduler.interpreter.retrieveObject("WorldClass");
         if(!this.world){
-            new t.classes["World"]()._cj$_constructor_$World$(t, () => {
+            new t.classes[SystemClassKeys.World]()._cj$_constructor_$World$(t, () => {
                 this.world = t.s.pop();
                 this.constructorHelper(t);
                 if(callback) callback();

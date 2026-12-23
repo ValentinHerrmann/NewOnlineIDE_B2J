@@ -1,3 +1,4 @@
+import type { JavaThread } from "../../JavaThread";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
@@ -7,11 +8,13 @@ import { CollectionInterface } from "./CollectionInterface.ts";
 import { SystemCollection } from "./SystemCollection.ts";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType.ts";
 import { ConsumerInterface } from "../functional/ConsumerInterface.ts";
-import { BaseListType } from "../../../../common/BaseType.ts";
+import { BaseListType, CHECK_CONCURRENT_MODIFICATION } from "../../../../common/BaseType.ts";
+import { createListIterator } from "./ListIterator.ts";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
-import { RuntimeExceptionClass } from "../javalang/RuntimeException.ts";
+import { NoSuchElementExceptionClass } from "../javalang/NoSuchElementException.ts";
 import { IndexOutOfBoundsExceptionClass } from "../javalang/IndexOutOfBoundsExceptionClass.ts";
 import { ComparatorInterface } from "./ComparatorInterface.ts";
+import { SystemStreamClass } from "./SystemStreamClass.ts";
 
 export class LinkedListClass extends ObjectClass implements BaseListType {
     static __javaDeclarations: LibraryDeclarations = [
@@ -35,6 +38,7 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
         { type: "method", signature: "boolean remove(E element)", java: LinkedListClass.prototype._mj$remove$boolean$E, comment: JRC.collectionRemoveObjectComment },
         { type: "method", signature: "boolean removeAll(Collection<?> c)", java: LinkedListClass.prototype._removeAll, comment: JRC.collectionRemoveAllComment },
         { type: "method", signature: "int size()", native: LinkedListClass.prototype._size, template: "§1.elements.length", comment: JRC.collectionSizeComment },
+        { type: "method", signature: "Stream<E> stream()", java: LinkedListClass.prototype._mj$stream$Stream$, comment: JRC.collectionStreamComment },
 
         // from Queue
         { type: "method", signature: "E remove()", java: LinkedListClass.prototype._mj$remove$E$, comment: JRC.queueRemoveComment },
@@ -71,6 +75,8 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
 
     static type: NonPrimitiveType;
 
+    static [CHECK_CONCURRENT_MODIFICATION] = true;
+
     protected elements: ObjectClassOrNull[] = [];
 
     _constructor() {
@@ -80,7 +86,7 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
 
     // from Queue:
     _mj$remove$E$(t: Thread, callback: CallbackFunction) {
-        if (this.elements.length == 0) throw new RuntimeExceptionClass(JRC.linkedListIsEmptyError());
+        if (this.elements.length == 0) throw new NoSuchElementExceptionClass(JRC.linkedListIsEmptyError());
         t.s.push(this.elements.shift());
         if (callback) callback();
         return;
@@ -193,14 +199,14 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
     }
 
     _mj$removeFirst$E$(t: Thread, callback: CallbackFunction) {
-        if (this.elements.length == 0) throw new RuntimeExceptionClass(JRC.linkedListIsEmptyError());
+        if (this.elements.length == 0) throw new NoSuchElementExceptionClass(JRC.linkedListIsEmptyError());
         t.s.push(this.elements.shift());
         if (callback) callback();
         return;
     }
 
     _mj$removeLast$E$(t: Thread, callback: CallbackFunction) {
-        if (this.elements.length == 0) throw new RuntimeExceptionClass(JRC.linkedListIsEmptyError());
+        if (this.elements.length == 0) throw new NoSuchElementExceptionClass(JRC.linkedListIsEmptyError());
         t.s.push(this.elements.pop());
         if (callback) callback();
         return;
@@ -227,44 +233,25 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
 
     }
 
+    // as in java, push and pop work at the beginning of the list (like addFirst and removeFirst), so peek returns the
+    // element pushed last
     _mj$pop$E$(t: Thread, callback: CallbackFunction) {
-        if (this.elements.length == 0) throw new RuntimeExceptionClass(JRC.linkedListIsEmptyError());
-        t.s.push(this.elements.pop());
+        if (this.elements.length == 0) throw new NoSuchElementExceptionClass(JRC.linkedListIsEmptyError());
+        t.s.push(this.elements.shift());
         if (callback) callback();
         return;
     }
 
     _mj$push$void$E(t: Thread, callback: CallbackFunction, element: ObjectClassOrNull) {
-        this.elements.push(element);
+        this.elements.unshift(element);
         if (callback) callback();
         return;
     }
 
     _mj$descendingIterator$Iterator$(t: Thread, callback: CallbackFunction) {
-        let iterator = new ObjectClass();
-
-        let nextIndex = this.elements.length - 1;
-
-        //@ts-ignore
-        iterator["_mj$hasNext$boolean$"] = (t: Thread, callback: CallbackFunction) => {
-            t.s.push(nextIndex >= 0);
-            if (callback) callback();
-        }
-
-        //@ts-ignore
-        iterator["_mj$next$E$"] = (t: Thread, callback: CallbackFunction) => {
-            if (nextIndex >= 0) nextIndex--;
-            t.s.push(this.elements[nextIndex + 1]);
-            if (callback) callback();
-        }
-
-        t.s.push(iterator);
+        t.s.push(createListIterator(() => this.elements, true, true));
         if (callback) callback();
-        return;
-
     }
-
-
 
     _mj$forEach$void$Consumer(t: Thread, callback: CallbackFunction, consumer: ConsumerInterface) {
         let index: number = -1;
@@ -283,45 +270,11 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
     }
 
     _mj$toString$String$(t: Thread, callback: CallbackFunction) {
-        if (this.elements.length == 0) {
-            t.s.push("[]");
-            if (callback) callback();
-            return;
-        }
-        let element = this.elements[0];
-        if (typeof element == "object" || Array.isArray(element) || element == null) {
-            t._arrayOfObjectsToString(this.elements, () => {
-                t.s.push(new StringClass(t.s.pop()));
-                if (callback) callback();
-            })
-            return;
-        } else {
-            t.s.push(new StringClass(t._primitiveElementOrArrayToString(this.elements)));
-            if (callback) callback();
-            return;
-        }
+        (<JavaThread>t)._collectionToString(this.elements, callback);
     }
 
     _iterator() {
-
-        let iterator = new ObjectClass();
-
-        let nextIndex = 0;
-
-        //@ts-ignore
-        iterator["_mj$hasNext$boolean$"] = (t: Thread, callback: CallbackFunction) => {
-            t.s.push(nextIndex < this.elements.length);
-            if (callback) callback();
-        }
-
-        //@ts-ignore
-        iterator["_mj$next$E$"] = (t: Thread, callback: CallbackFunction) => {
-            if (nextIndex < this.elements.length) nextIndex++;
-            t.s.push(this.elements[nextIndex - 1]);
-            if (callback) callback();
-        }
-
-        return iterator;
+        return createListIterator(() => this.elements, true);
     }
 
     getAllElements(): ObjectClassOrNull[] {
@@ -341,7 +294,7 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
         }
 
         if (collection instanceof SystemCollection) {
-            this.elements = this.elements.concat(collection.getElements());
+            for (let element of collection.getElements().slice()) this.elements.push(element);      // copy: list.addAll(list)
             t.s.push(true);
             if (callback) callback();
             return;
@@ -350,7 +303,7 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
         collection._mj$toArray$Object_I$(t, () => {
             let newElements = t.s.pop();
             if (newElements != null && Array.isArray(newElements)) {
-                this.elements = this.elements.concat(newElements);
+                for (let element of newElements) this.elements.push(element);
                 t.s.push(true);
                 if (callback) callback();
             }
@@ -470,6 +423,11 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
         return this.elements.slice();
     }
 
+    _mj$stream$Stream$(t: Thread, callback: CallbackFunction) {
+        t.s.push(new SystemStreamClass(this.elements.slice()));
+        if (callback) callback();
+    }
+
     _removeAll(t: Thread, callback: CallbackFunction, collection: CollectionInterface) {
 
         if (collection == null) {
@@ -480,7 +438,7 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
         if (collection instanceof SystemCollection) {
             let oldLength = this.elements.length;
             let elementsToRemove = collection.getElements();
-            this.elements = this.elements.filter(element => elementsToRemove.indexOf(element) < 0);
+            this.removeElementsIn(elementsToRemove);
             t.s.push(this.elements.length != oldLength);
             if (callback) callback();
             return;
@@ -490,12 +448,19 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
             let elementsToRemove = t.s.pop();
             let oldLength = this.elements.length;
             if (elementsToRemove != null && Array.isArray(elementsToRemove)) {
-                this.elements = this.elements.filter(element => elementsToRemove.indexOf(element) < 0);
+                this.removeElementsIn(elementsToRemove);
                 t.s.push(this.elements.length != oldLength);
                 if (callback) callback();
             }
         })
 
+    }
+
+    /** changes the array instead of replacing it (see CHECK_CONCURRENT_MODIFICATION) */
+    private removeElementsIn(elementsToRemove: any[]) {
+        let remaining = this.elements.filter(element => elementsToRemove.indexOf(element) < 0);
+        this.elements.length = 0;
+        for (let element of remaining) this.elements.push(element);
     }
 
     getElements(): any[] {

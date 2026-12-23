@@ -5,7 +5,7 @@ import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import { ReplaceTokenQuickfix } from "../monacoproviders/quickfix/ReplaceTokenQuickfix.ts";
 import { TokenType } from "../TokenType.ts";
 import { JavaType } from "../types/JavaType.ts";
-import { ASTDoWhileNode, ASTForLoopNode, ASTIfNode, ASTLocalVariableDeclarations, ASTReturnNode, ASTEnhancedForLoopNode, ASTStatementNode, ASTSwitchCaseNode, ASTTermNode, ASTThrowNode, ASTTryCatchNode, ASTTypeNode, ASTWhileNode, ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTInterfaceDefinitionNode, ASTNodeWithModifiers, ASTSynchronizedBlockNode, ASTFieldDeclarationNode, ASTBinaryNode, ASTInitialFieldAssignmentInMainProgramNodes } from "./AST.ts";
+import { ASTCaseNode, ASTYieldNode, ASTDoWhileNode, ASTForLoopNode, ASTIfNode, ASTLocalVariableDeclarations, ASTReturnNode, ASTEnhancedForLoopNode, ASTStatementNode, ASTSwitchCaseNode, ASTTermNode, ASTThrowNode, ASTTryCatchNode, ASTTypeNode, ASTWhileNode, ASTClassDefinitionNode, ASTEnumDefinitionNode, ASTInterfaceDefinitionNode, ASTNodeWithModifiers, ASTSynchronizedBlockNode, ASTFieldDeclarationNode, ASTBinaryNode, ASTInitialFieldAssignmentInMainProgramNodes } from "./AST.ts";
 import { TermParser } from "./TermParser.ts";
 import * as monaco from 'monaco-editor'
 
@@ -22,6 +22,13 @@ export abstract class StatementParser extends TermParser {
     }
 
     parseStatementOrExpression(expectSemicolonAfterStatement: boolean = true): ASTStatementNode | undefined {
+
+        // class, record, ... inside a method body (the main program's statements stop before type declarations at
+        // their top level, see Parser.parseMainProgramFragment)
+        if (this.mayStartTypeDeclaration() && this.isTypeDeclarationAhead()) {
+            this.skipLocalTypeDeclaration();
+            return undefined;
+        }
 
         switch (this.tt) {
             case TokenType.keywordWhile:
@@ -67,6 +74,9 @@ export abstract class StatementParser extends TermParser {
                 return this.parseThrow();
             case TokenType.keywordReturn:
                 return this.parseReturn();
+            case TokenType.identifier:
+                if (this.isYieldStatementAhead()) return this.parseYield();
+                return this.parseStatementDefault(expectSemicolonAfterStatement);
             case TokenType.semicolon:
                 let node = this.nodeFactory.buildBlockNode(this.cct);
                 node.isEmpty = true;
@@ -78,13 +88,122 @@ export abstract class StatementParser extends TermParser {
                 this.nestingLevel--;
                 return ret8;
             default:
-                let statement = this.parseVariableDeclarationOrMethodDeclarationTerm(expectSemicolonAfterStatement);
-
-                this.firstStatementInsideMethodBodyNotYetCompiled = false;
-
-                return statement;
+                return this.parseStatementDefault(expectSemicolonAfterStatement);
         }
 
+    }
+
+    /**
+     * Cheap pre-check of isTypeDeclarationAhead: may the current token be the first one of a type declaration?
+     */
+    private mayStartTypeDeclaration(): boolean {
+        switch (this.tt) {
+            case TokenType.keywordClass: case TokenType.keywordInterface: case TokenType.keywordEnum:
+            case TokenType.keywordPublic: case TokenType.keywordProtected: case TokenType.keywordPrivate:
+            case TokenType.keywordAbstract: case TokenType.keywordFinal: case TokenType.keywordStatic:
+                return true;
+            case TokenType.identifier:
+                return this.cct.value == "record" || this.cct.value == "sealed" || this.cct.value == "non";
+        }
+        return false;
+    }
+
+    /**
+     * Does a type declaration start at the current token: modifiers (public, protected, private, abstract, final,
+     * static, sealed, non-sealed) and annotations, followed by class, interface, enum or a record header?
+     * E.g. final int x = 3; and public static void main(...) are no type declarations.
+     */
+    isTypeDeclarationAhead(): boolean {
+        let i = 0;
+        while (true) {
+            let token = this.lookahead(i);
+            switch (token.tt) {
+                case TokenType.keywordPublic: case TokenType.keywordProtected: case TokenType.keywordPrivate:
+                case TokenType.keywordAbstract: case TokenType.keywordFinal: case TokenType.keywordStatic:
+                    i++;
+                    break;
+                case TokenType.at:
+                    // annotation @Name or @Name(...)
+                    if (this.lookahead(i + 1).tt != TokenType.identifier) return false;
+                    i += 2;
+                    if (this.lookahead(i).tt == TokenType.leftBracket) {
+                        while (![TokenType.rightBracket, TokenType.endofSourcecode].includes(this.lookahead(i).tt)) i++;
+                        i++;
+                    }
+                    break;
+                case TokenType.keywordClass: case TokenType.keywordInterface: case TokenType.keywordEnum:
+                    return true;
+                case TokenType.identifier:
+                    let sealedLength = this.sealedModifierLength(i);
+                    if (sealedLength == 0) return this.isRecordDeclarationAhead(i);
+                    i += sealedLength;
+                    break;
+                default:
+                    return false;
+            }
+        }
+    }
+
+    /**
+     * Number of tokens of the modifier sealed (1) or non-sealed (3: non, -, sealed without whitespace between them) at
+     * lookahead position i, 0 if there is none. They are contextual keywords: sealed = 3; is an assignment.
+     */
+    sealedModifierLength(i: number = 0): number {
+        let token = this.lookahead(i);
+        if (token.tt != TokenType.identifier) return 0;
+        if (token.value == "sealed") return 1;
+        if (token.value != "non") return 0;
+        let minus = this.lookahead(i + 1);
+        let sealed = this.lookahead(i + 2);
+        let adjacent = (a: Token, b: Token) => a.range.endLineNumber == b.range.startLineNumber && a.range.endColumn == b.range.startColumn;
+        if (minus.tt == TokenType.minus && sealed.tt == TokenType.identifier && sealed.value == "sealed"
+            && adjacent(token, minus) && adjacent(minus, sealed)) return 3;
+        return 0;
+    }
+
+    /**
+     * Record header at lookahead position i: record Name( or record Name<. record is a contextual keyword (int
+     * record = 3; still works), but since Java 16 no valid type name, so record foo(...) can't be a method.
+     */
+    isRecordDeclarationAhead(i: number = 0): boolean {
+        let token = this.lookahead(i);
+        return token.tt == TokenType.identifier && token.value == "record" && this.lookahead(i + 1).tt == TokenType.identifier
+            && [TokenType.leftBracket, TokenType.lower].includes(this.lookahead(i + 2).tt);
+    }
+
+    /**
+     * Local classes, interfaces, enums and records (declared inside a method body) aren't supported: error, then the
+     * declaration is skipped up to its closing }, so that the rest of the method body parses.
+     */
+    private skipLocalTypeDeclaration() {
+        let startRange = this.cct.range;
+        let isRecord = false;
+        while (![TokenType.leftCurlyBracket, TokenType.semicolon, TokenType.endofSourcecode].includes(this.tt)) {
+            if (this.isRecordDeclarationAhead()) isRecord = true;
+            this.nextToken();
+        }
+        this.pushError(isRecord ? JCM.localRecordNotSupported() : JCM.localClassNotSupported(), "error",
+            Range.fromPositions(Range.getStartPosition(startRange), Range.getEndPosition(this.lastToken.range)));
+
+        if (this.tt != TokenType.leftCurlyBracket) {
+            this.comesToken(TokenType.semicolon, true);
+            return;
+        }
+        let depth = 0;
+        do {
+            let tt: TokenType = this.cct.tt;
+            if (tt == TokenType.leftCurlyBracket) depth++;
+            if (tt == TokenType.rightCurlyBracket) depth--;
+            this.nextToken();
+        } while (depth > 0 && !this.isEnd());
+    }
+
+    private parseStatementDefault(expectSemicolonAfterStatement: boolean): ASTStatementNode | undefined {
+        let statement = this.parseVariableDeclarationOrMethodDeclarationTerm(expectSemicolonAfterStatement);
+
+        this.firstStatementInsideMethodBodyNotYetCompiled = false;
+
+        return statement;
     }
 
     parseSynchronizedBlock(): ASTSynchronizedBlockNode | undefined {
@@ -114,7 +233,7 @@ export abstract class StatementParser extends TermParser {
                 // In main program we convert local variables in uppermost nesting level to fields
                 // in order to make them usable in methods inside main program.
                 if (this.isInsideMainMethod && this.nestingLevel == 0) {
-                    statement = this.convertLocalVariableToStaticField();
+                    statement = this.convertLocalVariableToFieldOfMainClass();
                 } else {
                     statement = this.parseLocalVariableDeclaration();
                 }
@@ -134,7 +253,6 @@ export abstract class StatementParser extends TermParser {
             case "methoddeclaration":
                 if (this.isCodeOutsideClassdeclarations && this.currentMethod == null) {
                     let modifiers = this.nodeFactory.buildNodeWithModifiers(this.cct.range);
-                    modifiers.isStatic = true;
                     this.parseFieldOrMethodDeclaration(this.module.mainClass!, modifiers, undefined);
                     return undefined;
                 } else {
@@ -160,10 +278,15 @@ export abstract class StatementParser extends TermParser {
 
 
 
-    convertLocalVariableToStaticField(): ASTStatementNode | undefined {
+    /**
+     * Variables declared at the outmost scope of the main program are fields of the main class, so that the methods
+     * declared in the main program can access them.
+     */
+    convertLocalVariableToFieldOfMainClass(): ASTStatementNode | undefined {
 
         let modifiers = this.nodeFactory.buildNodeWithModifiers(this.cct.range);
-        modifiers.isStatic = true;
+        // final int K = 3; (the field may only be assigned by its initialization)
+        modifiers.isFinal = this.comesToken(TokenType.keywordFinal, true);
         let type: ASTTypeNode;
         if (this.comesToken(TokenType.varType, true)) {
             type = this.nodeFactory.buildVarTypeNode();
@@ -399,9 +522,17 @@ export abstract class StatementParser extends TermParser {
         let colonFound = this.lookForTokenTillOtherToken(TokenType.colon, [TokenType.rightBracket, TokenType.leftCurlyBracket, TokenType.rightCurlyBracket]);
         if (colonFound) return this.parseEnhancedForLoop(tokenFor);
 
-        let firstStatement: ASTStatementNode | undefined = undefined;
+        // for(int i = 0, j = 10; ...) is one declaration, for(i = 0, j = 10; ...) a list of statement expressions
+        let firstStatements: ASTStatementNode[] = [];
         if (!this.comesToken(TokenType.semicolon, false)) {
-            firstStatement = this.parseStatementOrExpression(false);
+            let firstStatement = this.parseStatementOrExpression(false);
+            if (firstStatement) firstStatements.push(firstStatement);
+            if (firstStatement?.kind != TokenType.localVariableDeclarations) {
+                while (this.comesToken(TokenType.comma, true)) {
+                    let statement = this.parseTerm();
+                    if (statement) firstStatements.push(statement);
+                }
+            }
         }
         semicolonPositions.push(Range.getStartPosition(this.cct.range));
         this.expect(TokenType.semicolon, true);
@@ -419,7 +550,13 @@ export abstract class StatementParser extends TermParser {
         // }
         semicolonPositions.push(Range.getStartPosition(this.cct.range));
         this.expect(TokenType.semicolon, true);
-        let lastStatement = this.parseTerm();
+        let lastStatements: ASTTermNode[] = [];
+        if (!this.comesToken(TokenType.rightBracket, false)) {
+            do {
+                let lastStatement = this.parseTerm();
+                if (lastStatement) lastStatements.push(lastStatement);
+            } while (this.comesToken(TokenType.comma, true));
+        }
         let rightBracketPosition = Range.getStartPosition(this.cct.range);
         this.expect(TokenType.rightBracket, true);
 
@@ -433,7 +570,7 @@ export abstract class StatementParser extends TermParser {
 
         let endRange: IRange = statementToRepeat ? statementToRepeat.range : this.cct.range;
 
-        return this.nodeFactory.buildForLoopNode(tokenFor, firstStatement, condition, lastStatement, statementToRepeat, endRange);
+        return this.nodeFactory.buildForLoopNode(tokenFor, firstStatements, condition, lastStatements, statementToRepeat, endRange);
 
     }
 
@@ -470,7 +607,12 @@ export abstract class StatementParser extends TermParser {
         return undefined;
     }
 
-    parseSwitch(): ASTSwitchCaseNode | undefined {
+    /**
+     * switch statement or switch expression (JLS 14.11, 15.28): statement groups (case 1, 2: statements) or switch rules
+     * (case 1, 2 -> expression; | block | throw statement), case labels with constants, case null, type patterns
+     * with optional guard (case String s when s.isEmpty()).
+     */
+    parseSwitch(isExpression: boolean = false): ASTSwitchCaseNode | undefined {
 
         let switchTokenRange = this.getCurrentRangeCopy();
 
@@ -483,42 +625,198 @@ export abstract class StatementParser extends TermParser {
         this.expect(TokenType.rightBracket, true);
         if (!this.expect(TokenType.leftCurlyBracket, true) || !term) return undefined;
 
-        let switchNode = this.nodeFactory.buildSwitchCaseNode(switchToken, term);
-        while (this.comesToken([TokenType.keywordCase, TokenType.keywordDefault], false)) {
-            let isCase = this.tt == TokenType.keywordCase;
-            let caseDefaultToken = this.cct;
-            this.nextToken(); // skip case or default
+        let switchNode = this.nodeFactory.buildSwitchCaseNode(switchToken, term, isExpression);
+        let firstCaseIsArrow: boolean | undefined;
+        let mixedKindsReported = false;
 
-            let constants: ASTTermNode[] = [];
-            let caseNode = this.nodeFactory.buildCaseNode(caseDefaultToken, constants);
-        
-            if(isCase){
-                do {
-                    let constant = this.parseTermUnary();
-                    if (constant) constants.push(constant);
-                } while (this.comesToken(TokenType.comma, true));
-                if(constants.length == 0){
-                    this.pushError(JCM.constantMissingInCaseStatement(), "error", caseDefaultToken.range)
+        // statements inside a switch expression are no top level statements of the main program
+        this.nestingLevel++;
+
+        while (this.comesToken([TokenType.keywordCase, TokenType.keywordDefault], false) || this.isCaseKeywordMissing()) {
+            let caseNode = this.parseSwitchLabel(switchNode);
+
+            if (firstCaseIsArrow === undefined) {
+                firstCaseIsArrow = caseNode.isArrow;
+            } else if (firstCaseIsArrow != caseNode.isArrow && !mixedKindsReported) {
+                this.pushError(JCM.mixedSwitchLabelKinds(), "error", caseNode.range);
+                mixedKindsReported = true;
+            }
+
+            if (caseNode.isArrow) {
+                this.parseSwitchRuleBody(caseNode);
+            } else {
+                while (!this.isEnd() && !this.comesToken([TokenType.keywordCase, TokenType.keywordDefault, TokenType.rightCurlyBracket], false) && !this.isCaseKeywordMissing()) {
+                    let statement = this.parseStatementOrExpression();
+                    if (statement) caseNode.statements.push(statement);
                 }
             }
-        
-            this.expect(TokenType.colon, true);
-
-            while (!this.isEnd() && !this.comesToken([TokenType.keywordCase, TokenType.keywordDefault, TokenType.rightCurlyBracket], false)) {
-                let statement = this.parseStatementOrExpression();
-                if (statement) caseNode.statements.push(statement);
-            }
             this.setEndOfRange(caseNode);
-            if (isCase) {
-                switchNode.caseNodes.push(caseNode);
-            } else {
-                switchNode.defaultNode = caseNode;
-            }
+            switchNode.caseNodes.push(caseNode);
         }
+
+        this.nestingLevel--;
 
         this.expect(TokenType.rightCurlyBracket, true);
         this.setEndOfRange(switchNode);
         return switchNode;
+    }
+
+    /**
+     * case constant, constant, ... | case null[, default] | case Type identifier [when guard] | default
+     * followed by : or ->
+     */
+    private parseSwitchLabel(switchNode: ASTSwitchCaseNode): ASTCaseNode {
+        let isCase = this.tt != TokenType.keywordDefault;
+        let caseDefaultToken = this.cct;
+        if (this.comesToken([TokenType.keywordCase, TokenType.keywordDefault], false)) {
+            this.nextToken(); // skip case or default
+        } else {
+            this.pushError(JCM.caseKeywordMissing(), "error", caseDefaultToken.range);
+        }
+
+        let constants: ASTTermNode[] = [];
+        let caseNode = this.nodeFactory.buildCaseNode(caseDefaultToken, !isCase, constants);
+
+        let reportDuplicateDefault = (range: IRange) => {
+            if (switchNode.caseNodes.some(cn => cn.isDefaultNode)) this.pushError(JCM.duplicateDefaultLabel(), "error", range);
+        }
+
+        if (!isCase) reportDuplicateDefault(caseDefaultToken.range);
+
+        if (isCase) {
+            // case FOO -> ... is no lambda function
+            let oldInsideSwitchLabel = this.insideSwitchLabel;
+            this.insideSwitchLabel = true;
+
+            if (this.isCasePatternAhead()) {
+                caseNode.pattern = this.parsePattern(false);
+                if (this.tt == TokenType.identifier && this.cct.value == "when") {
+                    this.nextToken();
+                    caseNode.guard = this.parseTerm();
+                }
+            } else {
+                do {
+                    if (this.tt == TokenType.keywordDefault) {
+                        // case null, default
+                        reportDuplicateDefault(this.cct.range);
+                        caseNode.isDefaultNode = true;
+                        this.nextToken();
+                    } else {
+                        let constant = this.parseTerm();     // stops at the colon/arrow after the constant
+                        if (constant) constants.push(constant);
+                    }
+                } while (this.comesToken(TokenType.comma, true));
+                if (constants.length == 0) {
+                    this.pushError(JCM.constantMissingInCaseStatement(), "error", caseDefaultToken.range)
+                }
+            }
+
+            this.insideSwitchLabel = oldInsideSwitchLabel;
+        }
+
+        if (this.comesToken(TokenType.lambdaOperator, true)) {
+            caseNode.isArrow = true;
+        } else {
+            this.expect(TokenType.colon, true);
+        }
+
+        return caseNode;
+    }
+
+    /**
+     * Switch label whose keyword "case" has been forgotten (2 -> 20;)? It is parsed like a case label then.
+     * Before "->" the label may consist of constants or a pattern; before ":" only of literals, because
+     * identifier: may also be a label of a statement.
+     */
+    private isCaseKeywordMissing(): boolean {
+        const literals = [TokenType.integerLiteral, TokenType.longConstant, TokenType.stringLiteral,
+            TokenType.charLiteral, TokenType.booleanLiteral, TokenType.keywordNull, TokenType.minus];
+        let onlyLiterals = true;
+
+        for (let i = 0; ; i++) {
+            let tt = this.lookahead(i).tt;
+            if (tt == TokenType.lambdaOperator) return i > 0;
+            if (tt == TokenType.colon) return i > 0 && onlyLiterals;
+            if (tt == TokenType.identifier || tt == TokenType.dot) {
+                onlyLiterals = false;
+            } else if (literals.indexOf(tt) < 0 && (i == 0 || tt != TokenType.comma)) {
+                return false;
+            }
+        }
+    }
+
+    /**
+     * Pattern ahead (case Circle c, case final Circle c, case List<String> l, case int[] a, case Point(var x, var y),
+     * case Box<String>(var s))? Otherwise a case label has constants (a constant can't be a method call, so
+     * case Name(...) is always a record pattern).
+     */
+    private isCasePatternAhead(): boolean {
+        if (this.tt == TokenType.keywordFinal) return true;
+        if (this.tt != TokenType.identifier) return false;
+        let i = 1;
+        while (this.lookahead(i).tt == TokenType.dot && this.lookahead(i + 1).tt == TokenType.identifier) i += 2;
+        if (this.lookahead(i).tt == TokenType.lower) {
+            let depth = 0;
+            do {
+                switch (this.lookahead(i).tt) {
+                    case TokenType.lower: depth++; break;
+                    case TokenType.greater: depth--; break;
+                    case TokenType.shiftRight: depth -= 2; break;
+                    case TokenType.shiftRightUnsigned: depth -= 3; break;
+                    case TokenType.identifier: case TokenType.dot: case TokenType.comma: case TokenType.ternaryOperator:
+                    case TokenType.keywordExtends: case TokenType.keywordSuper: case TokenType.leftRightSquareBracket: break;
+                    default: return false;
+                }
+                i++;
+            } while (depth > 0);
+        }
+        while (this.lookahead(i).tt == TokenType.leftRightSquareBracket) i++;
+        let tt = this.lookahead(i).tt;
+        return tt == TokenType.identifier || tt == TokenType.leftBracket;
+    }
+
+    /**
+     * After case ... -> : expression; or block or throw statement
+     */
+    private parseSwitchRuleBody(caseNode: ASTCaseNode) {
+        switch (this.tt) {
+            case TokenType.leftCurlyBracket:
+                this.nestingLevel++;
+                let block = this.parseBlock();
+                this.nestingLevel--;
+                if (block) caseNode.statements.push(block);
+                break;
+            case TokenType.keywordThrow:
+                let throwStatement = this.parseThrow();
+                if (throwStatement) caseNode.statements.push(throwStatement);
+                break;
+            default:
+                let errorCount = this.module.errors.length;
+                caseNode.arrowExpression = this.parseTerm();
+                this.expectSemicolon(true, errorCount == this.module.errors.length);
+        }
+    }
+
+    /**
+     * yield value; (yield is a contextual keyword: yield = 3; is an assignment to a variable named yield)
+     */
+    private isYieldStatementAhead(): boolean {
+        if (this.tt != TokenType.identifier || this.cct.value != "yield") return false;
+        let next = this.lookahead(1).tt;
+        return !(TermParser.assignmentOperators.includes(next) || [TokenType.dot, TokenType.leftSquareBracket,
+            TokenType.plusPlus, TokenType.minusMinus, TokenType.semicolon, TokenType.lambdaOperator].includes(next));
+    }
+
+    parseYield(): ASTYieldNode {
+        let yieldToken = this.getAndSkipToken();
+        let errorCount = this.module.errors.length;
+        let term = this.parseTerm();
+        this.expectSemicolon(true, errorCount == this.module.errors.length);
+        return { kind: TokenType.yieldStatement, term: term, range: yieldToken.range };
+    }
+
+    parseSwitchExpression(): ASTSwitchCaseNode | undefined {
+        return this.parseSwitch(true);
     }
 
     parseThrow(): ASTThrowNode | undefined {

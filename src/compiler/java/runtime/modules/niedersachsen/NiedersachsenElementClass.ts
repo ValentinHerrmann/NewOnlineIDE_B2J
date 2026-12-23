@@ -6,10 +6,12 @@ import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { ObjectClass, ObjectClassOrNull, StringClass } from "../../system/javalang/ObjectClassStringClass.ts";
 import { NiedersachsenLang } from "./NiedersachsenLang.ts";
 
-
+/**
+ * @see https://github.com/karlgerd/mk-nds-adt
+ */
 export class NiedersachsenElementClass extends ObjectClass {
     static __javaDeclarations: LibraryDeclarations = [
-        { type: "declaration", signature: "class Element", comment: NiedersachsenLang.ElementClassComment },
+        { type: "declaration", package: 'nds', signature: "class Element", comment: NiedersachsenLang.ElementClassComment },
 
         { type: "method", signature: "Element()", native: NiedersachsenElementClass.prototype._constructorEmpty },
         { type: "method", signature: "Element(Object inhalt, Element next)", native: NiedersachsenElementClass.prototype._constructorFull },

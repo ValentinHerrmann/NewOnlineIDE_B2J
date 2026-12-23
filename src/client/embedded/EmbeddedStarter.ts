@@ -1,15 +1,14 @@
 
 import jQuery from 'jquery';
-import * as PIXI from 'pixi.js';
-import { ThemeManager } from "../main/gui/ThemeManager.js";
 import { MainEmbedded } from "./MainEmbedded.js";
 
-import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker&inline'
-import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker&inline'
-import cssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker&inline'
-import htmlWorker from 'monaco-editor/esm/vs/language/html/html.worker?worker&inline'
-import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker&inline'
-
+import editorWorker from 'monaco-editor/editor/editor.worker?worker&inline'
+import jsonWorker from 'monaco-editor/languages/features/json/json.worker?worker&inline'
+import cssWorker from 'monaco-editor/languages/features/css/css.worker?worker&inline'
+import htmlWorker from 'monaco-editor/languages/features/html/html.worker?worker&inline'
+import tsWorker from 'monaco-editor/languages/features/typescript/ts.worker?worker&inline'
+import gridSVG from '/assets/graphics/grid.svg';
+import { EmbeddedMessages } from './EmbeddedMessages.js';
 
 // All css files for embedded online-ide:
 import "/assets/fonts/fonts.css";
@@ -21,9 +20,7 @@ import "/assets/css/helper.css";
 import "/assets/css/icons.css";
 import "/assets/css/run.css";
 
-import spritesheetjson from '/assets/graphics/spritesheet.json.txt';
-import spritesheetpng from '/assets/graphics/spritesheet.png';
-import { PixiSpritesheetData } from "../spritemanager/PixiSpritesheetData.js";
+import { loadSystemSpritesheet } from "../spritemanager/SystemSpritesheet.js";
 import * as monaco from 'monaco-editor'
 
 declare global {
@@ -37,26 +34,8 @@ declare var BUILD_DATE: string;
 export type JOScript = {
     title: string,
     text: string,
-    url?: string
-}
-
-function loadSpritesheet() {
-    fetch(spritesheetjson)
-        .then((response) => response.json())
-        .then((spritesheetData: PixiSpritesheetData) => {
-            PIXI.Assets.load(spritesheetpng).then((texture: PIXI.Texture) => {
-                let source: PIXI.ImageSource = texture.source;
-                source.minFilter = "nearest";
-                source.magFilter = "nearest";
-
-                spritesheetData.meta.size.w = texture.width;
-                spritesheetData.meta.size.h = texture.height;
-                let spritesheet = new PIXI.Spritesheet(texture, spritesheetData);
-                spritesheet.parse().then(() => {
-                    PIXI.Assets.cache.set('spritesheet', spritesheet);
-                });
-            })
-        });
+    url?: string,
+    readOnly?: boolean
 }
 
 function initMonacoEditor(): void {
@@ -95,6 +74,20 @@ export class EmbeddedStarter {
 
     startupComplete = 2;
 
+    initLoadingOverlays() {
+        jQuery('.java-online').each((_index: number, element: HTMLElement) => {
+            let $div = jQuery(element);
+            if ($div.find('.joe_embeddedLoading').length == 0) {
+                let $loading = jQuery(
+                    `<div class="joe_embeddedLoading" role="status" aria-live="polite">
+                        <img src="${gridSVG}" alt="" draggable="false">
+                        <span>${EmbeddedMessages.loading()}</span>
+                    </div>`
+                );
+                $div.append($loading);
+            }
+        });
+    }
 
     initGUI() {
 
@@ -131,7 +124,10 @@ export class EmbeddedStarter {
                 let $script = jQuery(element);
 
                 let srcAttr = $script.attr('src');
-                let text = $script.text().trim();
+                let text = $script.text().trimEnd();
+                while(text.startsWith("\n") || text.startsWith("\r")) {
+                    text = text.substring(1);
+                }
                 let script: JOScript = {
                     title: $script.attr('title'),
                     text: text
@@ -140,6 +136,11 @@ export class EmbeddedStarter {
 
                 if ($script.data('type') == "hint" && !script.title.endsWith(".md")) {
                     script.title += ".md";
+                }
+
+                if($script.data('online-ide')){
+                    let data = JSON.parse($script.data('online-ide').replaceAll("'", '"'));
+                    script = Object.assign(script, data);
                 }
 
                 if (srcAttr != null) script.url = srcAttr;
@@ -151,10 +152,16 @@ export class EmbeddedStarter {
 
         });
 
+        // sequentially in document order: the first embedded IDE determines the (page-global)
+        // theme of all Monaco editors (see ThemeManager)
         for (let dws of divsWithScriptLists) {
-            new ThemeManager(<HTMLDivElement>dws[0][0]).switchTheme("dark");
-
             await this.initDiv(dws[0], dws[1]);
+        }
+
+        //@ts-ignore
+        if(window.online_ide_onReady){
+            //@ts-ignore
+            window.online_ide_onReady();
         }
 
     }
@@ -166,15 +173,20 @@ export class EmbeddedStarter {
     async initDiv($div: JQuery<HTMLElement>, scriptList: JOScript[]) {
 
         $div.addClass('joeCssFence');
-        for (let script of scriptList) {
-            if (script.url != null) {
-                const response = await fetch(script.url)
-                script.text = await response.text()
+        try {
+            for (let script of scriptList) {
+                if (script.url != null) {
+                    const response = await fetch(script.url)
+                    script.text = await response.text()
+                }
             }
-        }
 
-        // Here execution is continued...
-        new MainEmbedded($div, scriptList);
+            // Here execution is continued...
+            let mainEmbedded =new MainEmbedded($div);
+            await mainEmbedded.init(scriptList);
+        } finally {
+            $div.find('.joe_embeddedLoading').remove();
+        }
 
     }
 
@@ -184,14 +196,18 @@ jQuery(function () {
 
     let embeddedStarter = new EmbeddedStarter();
 
+    embeddedStarter.initLoadingOverlays();
+    setTimeout(() => {
+
     initMonacoEditor()
 
     embeddedStarter.initEditor();
     embeddedStarter.initGUI();
 
-    loadSpritesheet();
+    loadSystemSpritesheet();
 
     //@ts-ignore
     console.log("Online-IDE embedded Version " + APP_VERSION + " vom " + BUILD_DATE);
+    }, 10);
 
 });

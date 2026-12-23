@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { CallbackParameter } from "../../../../common/interpreter/CallbackParameter";
 import { Thread } from "../../../../common/interpreter/Thread";
-import { ThreadState } from "../../../../common/interpreter/ThreadState";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { ObjectClass } from "../../system/javalang/ObjectClassStringClass";
@@ -9,12 +8,12 @@ import { World3dClass } from "../3d/World3dClass";
 import { RobotCubeFactory } from "./RobotCubeFactory";
 import { RobotClass } from './RobotClass';
 import { RuntimeExceptionClass } from '../../system/javalang/RuntimeException';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 export class RobotWorldClass extends ObjectClass {
 
     static __javaDeclarations: LibraryDeclarations = [
-        { type: "declaration", signature: "class RobotWorld extends Object", comment: JRC.robotWorldClassComment },
+        { type: "declaration", package: "robot", signature: "class RobotWorld extends Object", comment: JRC.robotWorldClassComment },
         { type: "method", signature: "RobotWorld(int worldX, int worldY)", java: RobotWorldClass.prototype._cj$_constructor_$RobotWorld$int$int, comment: JRC.robotWorldConstructorWorldXWorldY },
         { type: "method", signature: "RobotWorld(string initialeWelt)", java: RobotWorldClass.prototype._cj$_constructor_$RobotWorld$int$int, comment: JRC.robotWorldConstructorInitialWorld },
         { type: "method", signature: "void setzeMaximalhöhe(int hoehe)", native: RobotWorldClass.prototype._setzeMaximalhoehe, comment: JRC.robotWorldSetzeMaximalHoehe},
@@ -60,9 +59,9 @@ export class RobotWorldClass extends ObjectClass {
             this.world3d.currentCamera.camera3d.position.z = 10;
 
             this.robotCubeFactory = new RobotCubeFactory(this);
-            t.state = ThreadState.waiting;
+            const token = t.block();
             await this.robotCubeFactory.init();
-            t.state = ThreadState.running;
+            if (!t.unblock(token)) return;
 
             const ambientLight = new THREE.AmbientLight(0xeeeeee, 3);
             this.world3d.scene.add(ambientLight);

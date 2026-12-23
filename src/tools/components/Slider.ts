@@ -161,15 +161,15 @@ export class Slider {
         let otherRectangle = this.otherDiv.getBoundingClientRect();
 
         if (this.vertHor) {
-            this.savedPosition = {own: ownRectangle.height, other: otherRectangle.height}
+            this.savedPosition = { own: ownRectangle.height, other: otherRectangle.height }
         } else {
-            this.savedPosition = {own: ownRectangle.width, other: otherRectangle.width}
+            this.savedPosition = { own: ownRectangle.width, other: otherRectangle.width }
         }
 
     }
 
-    restorePosition(){
-        if(this.vertHor){
+    restorePosition() {
+        if (this.vertHor) {
             this.container.style.height = this.savedPosition.own + "px";
             this.otherDiv.style.height = this.savedPosition.other + "px";
         } else {
@@ -177,4 +177,28 @@ export class Slider {
             this.otherDiv.style.width = this.savedPosition.other + "px";
         }
     }
+
+    setPosition(fraction: number) {
+        let ownRectangle = this.container.getBoundingClientRect();
+        let otherRectangle = this.otherDiv.getBoundingClientRect();
+
+        let ownSize: number = this.vertHor ? ownRectangle.height : ownRectangle.width;
+        let otherSize: number = this.vertHor ? otherRectangle.height : otherRectangle.width;
+        let totalSize = ownSize + otherSize;
+
+        let newOwnSize = totalSize * fraction;
+        let newOtherSize = totalSize - newOwnSize;  
+        if (this.vertHor) {
+            this.container.style.height = newOwnSize + "px";
+            this.otherDiv.style.height = newOtherSize + "px";
+        } else {
+            this.container.style.width = newOwnSize + "px";
+            this.otherDiv.style.width = newOtherSize + "px";
+        }
+    }
+
+    toggleVisibility(visible: boolean) {
+        this.sliderDiv.style.display = visible ? "" : "none";
+    }
+
 }

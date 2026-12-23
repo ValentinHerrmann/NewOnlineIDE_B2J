@@ -77,7 +77,13 @@ export class ValueRenderer {
     private static renderObject(value: RuntimeObject | null, maxLength: number): string {
         if(value == null) return "null";
 
+        // records: Point[x=1, y=2] (see RecordClass._debugOutput)
+        if (typeof value["recordComponentInfos"] == "function") return value["_debugOutput"](maxLength);
+
         if(value["value"]) return ValueRenderer.renderValue(value["value"], maxLength);
+
+        // wrapper objects (Boolean, Integer, String, ...) with falsy value (false, 0, "")
+        if((<any>value.constructor)?.isPrimitiveTypeWrapper && value["value"] !== undefined) return ValueRenderer.renderValue(value["value"], maxLength);
 
         let s: string = "{ ";
             let type = value.getType();

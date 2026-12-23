@@ -1,26 +1,31 @@
-import { Helpers, Klass, StepParams } from "../../../common/interpreter/StepFunction";
+import { Klass, StepParams } from "../../../common/interpreter/StepFunction";
+import { Helpers } from "../../codegenerator/Helpers";
 import { EmptyRange, IRange } from "../../../common/range/Range";
 import { TokenType } from "../../TokenType";
 import { EnumClass } from "../../runtime/system/javalang/EnumClass";
 import { PrimitiveType } from "../../runtime/system/primitiveTypes/PrimitiveType";
 import { JavaArrayType } from "../../types/JavaArrayType";
 import { JavaField } from "../../types/JavaField";
-import { GenericTypeParameters, GenericTypeParameter } from "../../types/GenericTypeParameter";
-import { JavaClass } from "../../types/JavaClass";
+import { TypeVariables, TypeVariable } from "../../types/TypeVariable";
+import { ParameterizedClassType, JavaClass } from "../../types/JavaClass";
 import { JavaEnum } from "../../types/JavaEnum";
 import { JavaInterface } from "../../types/JavaInterface";
 import { JavaType } from "../../types/JavaType";
-import { GenericMethod, JavaMethod } from "../../types/JavaMethod";
+import { JavaMethod } from "../../types/JavaMethod";
 import { NonPrimitiveType } from "../../types/NonPrimitiveType";
 import { JavaParameter } from "../../types/JavaParameter";
 import { Visibility } from "../../types/Visibility";
 import { JavaBaseModule } from "../JavaBaseModule";
 import { JavaTypeStore } from "../JavaTypeStore";
-import { LibraryAttributeDeclaration, LibraryMethodDeclaration, LibraryMethodOrAttributeDeclaration } from "./DeclareType";
+import { LibraryAttributeDeclaration, LibraryMethodDeclaration, LibraryClassOrMethodOrAttributeDeclaration, type LibraryClassDeclaration } from "./DeclareType";
 import { LibraryKlassType, JavaTypeMap, JavaLibraryModule } from "./JavaLibraryModule";
 import { LdToken, LibraryDeclarationLexer } from "./LibraryDeclarationLexer";
 import { SystemModule } from "../../runtime/system/SystemModule.ts";
 import { ThisType } from "../../types/ThisType.ts";
+import { TypeFactory } from "../../types/generics/TypeFactory.ts";
+import type { TypeArgument } from "../../types/WildcardType.ts";
+import { TypeRelations } from "../../types/generics/TypeRelations.ts";
+import { SystemClassKeys } from "../../types/RuntimeNames.ts";
 
 type ModifiersAndType = {
     visibility: Visibility,
@@ -44,9 +49,10 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
     tt: TokenType = TokenType.endofSourcecode;
     currentDeclaration: string = "";
     currentClassIdentifier: string = "";
+    currentClass: NonPrimitiveType | undefined = undefined;
 
     currentTypeStore: JavaTypeStore = new JavaTypeStore();
-    genericParameterMapStack: Record<string, GenericTypeParameter>[] = [];
+    genericParameterMapStack: Record<string, TypeVariable>[] = [];
 
     startBracketList: TokenType[] = [TokenType.leftBracket, TokenType.leftCurlyBracket, TokenType.leftSquareBracket, TokenType.lower];
     endBracketList: TokenType[] = [TokenType.rightBracket, TokenType.rightCurlyBracket, TokenType.rightSquareBracket, TokenType.greater];
@@ -75,53 +81,63 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
             path.push(this.cct.value);
             this.nextToken();
         } while(this.comesToken(TokenType.dot, true));
+        
+        let hasParent: boolean = path.length > 1;
+
+        
+        let packageAsDotSeparatedString: string | undefined = (<LibraryClassDeclaration>javaClassDeclaration)?.package
+            ?? (module instanceof JavaLibraryModule ? module.getPackage(klass) : undefined); // e.g. "java.lang"
+        if(packageAsDotSeparatedString){
+            path = packageAsDotSeparatedString.split(".").concat(path);
+        }
+        
+        let parentPath = hasParent ? path.slice(0, -1).join(".") : undefined;
 
         let pathAndIdentifier = path.join(".");
-        let identifier: string = path.pop()!;
+        let identifier: string = path[path.length - 1] || "";
+
         this.currentClassIdentifier = identifier;
 
-        let parentPath = path.length > 0 ? path.join(".") : undefined;
 
         let npt: NonPrimitiveType;
 
         switch (modifiersAndType.type) {
             case TokenType.keywordClass:
-                npt = new JavaClass(identifier, LibraryDeclarationParser.nullRange, "", module);
+                npt = new JavaClass(identifier, LibraryDeclarationParser.nullRange, pathAndIdentifier, module);
                 npt.isLibraryType = true;
                 let npt1 = <JavaClass>npt;
                 npt1.runtimeClass = klass;
                 npt1.isStatic = modifiersAndType.static;
                 npt1.isFinal = modifiersAndType.final;
                 npt1._isAbstract = modifiersAndType.abstract;
-                npt1.pathAndIdentifier = pathAndIdentifier;
                 npt1.visibility = modifiersAndType.visibility;
-                if(klass["isPrimitiveTypeWrapper"]) npt.isPrimitiveTypeWrapper = true;
+                if (klass["isPrimitiveTypeWrapper"]) npt.isPrimitiveTypeWrapper = true;
                 break;
-                case TokenType.keywordInterface:
-                    npt = new JavaInterface(identifier, LibraryDeclarationParser.nullRange, "", module);
-                    npt.isLibraryType = true;
-                    npt.pathAndIdentifier = pathAndIdentifier;
-                    npt.runtimeClass = klass;
-                    break;
+            case TokenType.keywordInterface:
+                npt = new JavaInterface(identifier, LibraryDeclarationParser.nullRange, pathAndIdentifier, module);
+                npt.isLibraryType = true;
+                npt.runtimeClass = klass;
+                break;
             case TokenType.keywordEnum:
-                npt = new JavaEnum(identifier, LibraryDeclarationParser.nullRange, "", module, Object.getPrototypeOf(Object.getPrototypeOf(klass)).type);
+                npt = new JavaEnum(identifier, LibraryDeclarationParser.nullRange, pathAndIdentifier, module, Object.getPrototypeOf(Object.getPrototypeOf(klass)).type);
                 npt.isLibraryType = true;
                 let npt2 = <JavaEnum>npt;
                 npt2.runtimeClass = klass;
                 npt2.visibility = modifiersAndType.visibility;
-                npt2.pathAndIdentifier = pathAndIdentifier;
                 npt2.baseEnumClass = <any>this.findType("Enum");
                 this.initEnumValues(npt2, klass, module);
-                npt2.addValuesMethod(klass, this.systemModule.types.find(type => type.identifier == "string") as PrimitiveType);
+                npt2.addValuesMethod(klass, this.systemModule.types.find(type => type.identifier == "string") as PrimitiveType,
+                    this.systemModule.types.find(type => type.identifier == "int") as PrimitiveType, <JavaInterface>this.findType("Comparable"));
                 break;
         }
 
         klass.type = npt;
         npt.documentation = javaClassDeclaration?.comment;
+        if (npt.pathAndIdentifierAsDotSeparatedString == SystemClassKeys.String) TypeRelations.stringClass = npt;
 
-        if(parentPath){
+        if (parentPath) {
             let parent = this.currentTypeStore.getType(parentPath);
-            if(parent){
+            if (parent) {
                 npt.outerType = parent as JavaClass;
             }
         }
@@ -191,7 +207,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
 
         }
 
-        if(npt instanceof JavaClass && !npt.getExtends() && npt.identifier != "Object"){
+        if (npt instanceof JavaClass && !npt.getExtends() && npt.identifier != "Object") {
             npt.setExtends(<JavaClass>this.currentTypeStore.getType("Object"));
         }
 
@@ -205,7 +221,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
         return types;
     }
 
-    parseGenericParameters(module: JavaBaseModule): GenericTypeParameters {
+    parseGenericParameters(module: JavaBaseModule): TypeVariables {
         if (!this.comesToken(TokenType.lower, true)) return [];
         let startPos = this.pos;
         if (!this.comesToken(TokenType.identifier, false)) {
@@ -213,7 +229,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
             return [];
         }
 
-        let gi: GenericTypeParameters = [];
+        let gi: TypeVariables = [];
 
         let currentGenericParameterMap = this.genericParameterMapStack[this.genericParameterMapStack.length - 1];
 
@@ -221,7 +237,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
         do {
 
             let identifier = <string>this.cct.value;
-            let gp = new GenericTypeParameter(identifier, module, LibraryDeclarationParser.nullRange, [], undefined);
+            let gp = new TypeVariable(identifier, module, LibraryDeclarationParser.nullRange, []);
             gi.push(gp);
             currentGenericParameterMap[identifier] = gp;
             this.nextToken();
@@ -261,30 +277,24 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
     }
 
 
-    parseGenericParameterDeclaration(module: JavaBaseModule): GenericTypeParameter {
+    parseGenericParameterDeclaration(module: JavaBaseModule): TypeVariable {
         let identifier = this.expectIdentifier();
-        let upperBounds: (JavaClass | JavaInterface)[] = [];
-        let lowerBound: JavaClass | undefined = undefined;
+        let bounds: NonPrimitiveType[] = [];
 
-        while (this.comesToken([TokenType.keywordExtends, TokenType.keywordImplements], false)) {
-            let tt = this.tt;
-            this.nextToken();
-            switch (tt) {
-                case TokenType.keywordExtends:
-                    do {
-                        upperBounds.push(<any>this.parseType(module));
-                    } while (this.comesToken(TokenType.ampersand, true))
-                    break;
-                case TokenType.keywordImplements:
-                    lowerBound = <any>this.parseType(module);
-                    break;
-            }
+        if (this.comesToken(TokenType.keywordExtends, true)) {
+            do {
+                bounds.push(<any>this.parseType(module));
+            } while (this.comesToken(TokenType.ampersand, true))
+        }
+
+        // as for type parameters of user code (see HeaderResolver): Object as bound if there's no bound of class type
+        if (!bounds.some(b => b.kind == "class" || b.kind == "parameterizedClass" || b.kind == "typeVariable")) {
+            bounds.push(<JavaClass>this.findType("Object"));
         }
 
         let currentGenericParameterMap = this.genericParameterMapStack[this.genericParameterMapStack.length - 1];
         let gp = currentGenericParameterMap[identifier];
-        gp.upperBounds = upperBounds;
-        gp.lowerBound = lowerBound;
+        gp.bounds = <any>bounds;
 
         return gp;
     }
@@ -296,19 +306,13 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
     parseType(module: JavaBaseModule): JavaType {
         let id = this.expectIdentifier();
 
-        if(id == ThisType.identifier) return ThisType.this();
+        if (id == ThisType.identifier) return ThisType.this();
 
-        while(this.comesToken(TokenType.dot, true)){
+        while (this.comesToken(TokenType.dot, true)) {
             id += "." + this.expectIdentifier();
         }
 
         if (id == "") return this.currentTypeStore.getType("void")!;
-
-        if (id == "?") {
-            let gt = new GenericTypeParameter(id, module, EmptyRange.instance);
-            gt.isWildcard = true;
-            return gt;
-        }
 
         let type = this.findType(id);
 
@@ -317,45 +321,49 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
                 this.pushError("Der Typ " + type.identifier + " ist nicht generisch.");
                 this.skipTill(TokenType.greater, true);
             } else {
-                let typeMap: Map<GenericTypeParameter, JavaType> = new Map();
+                let typeArguments: TypeArgument[] = [];
                 for (let gtp of type.genericTypeParameters!) {
-                    let t = this.parseType(module);
-
-                    if (t instanceof GenericTypeParameter && t.isWildcard) {
-                        if (this.comesToken(TokenType.keywordExtends, true)) {
-                            t.upperBounds.push(<any>this.parseType(module));
-                        }
-                        if (this.comesToken(TokenType.keywordSuper, true)) {
-                            t.lowerBound = <any>this.parseType(module);
-                        }
-                    }
-
-                    typeMap.set(gtp, t)
+                    typeArguments.push(this.parseTypeArgument(module));
                     if (this.comesToken(TokenType.greater, false)) break;
                     this.expect(TokenType.comma, true);
                 }
                 this.expect(TokenType.greater, true);
-                type = type.getCopyWithConcreteType(typeMap);
+                type = TypeFactory.parameterize(<JavaClass | JavaInterface>type, typeArguments);
             }
+        } else if ((type.kind == "class" || type.kind == "interface") && (type.genericTypeParameters?.length ?? 0) > 0) {
+            // raw type as in user code, e.g. Comparable in static <T extends Comparable> void sort(List<T> list)
+            type = TypeFactory.raw(<JavaClass | JavaInterface>type, <NonPrimitiveType>this.findType("Object"));
         }
 
         while (this.comesToken(TokenType.leftSquareBracket, true)) {
-            if (type instanceof JavaArrayType) {
-                type.dimension++;
-            } else {
-                type = new JavaArrayType(type, 1, module, LibraryDeclarationParser.nullRange);
-            }
+            type = TypeFactory.arrayOf(type, 1);
             this.expect(TokenType.rightSquareBracket, true);
         }
 
         return type;
     }
 
+    /**
+     * Type argument: type or wildcard (?, ? extends X, ? super X)
+     */
+    parseTypeArgument(module: JavaBaseModule): TypeArgument {
+        if (this.comesToken(TokenType.identifier, false) && this.cct.value == "?") {
+            this.nextToken();
+            if (this.comesToken(TokenType.keywordExtends, true)) return TypeFactory.wildcard("extends", <NonPrimitiveType>this.parseType(module));
+            if (this.comesToken(TokenType.keywordSuper, true)) return TypeFactory.wildcard("super", <NonPrimitiveType>this.parseType(module));
+            return TypeFactory.wildcard("unbounded");
+        }
+        return <NonPrimitiveType>this.parseType(module);
+    }
+
     findType(id: string): JavaType {
 
         let type: JavaType = undefined;
+        if(this.currentClass && this.currentClass.identifier == id && this.currentClass.identifier != "string"){
+            return this.currentClass;
+        }
 
-        for(let i = this.genericParameterMapStack.length - 1; i >= 0; i--){
+        for (let i = this.genericParameterMapStack.length - 1; i >= 0; i--) {
             const gpm = this.genericParameterMapStack[i];
             type = gpm[id];
             if (type) return type;
@@ -476,8 +484,8 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
     }
 
     pushError(error: string) {
-         console.log("Error parsing library declaration for class " + this.currentClassIdentifier + " (" + error + "): " + this.currentDeclaration); 
-    } 
+        console.log("Error parsing library declaration for class " + this.currentClassIdentifier + " (" + error + "): " + this.currentDeclaration);
+    }
 
     expect(tt: TokenType, skip: boolean): boolean {
         if (tt == this.tt) {
@@ -504,6 +512,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
         }
 
         this.currentClassIdentifier = klass.name;
+        this.currentClass = klass.type;
 
         for (let decl of javaClassDeclaration.filter(cd => cd.type == "field" || cd.type == "method")) {
             this.initTokens(decl.signature);
@@ -511,24 +520,26 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
         }
 
         this.insertClassField(klass);
-        
+
+        this.currentClass = undefined;
+
     }
-    
-    insertClassField(klass: Klass & LibraryKlassType){
+
+    insertClassField(klass: Klass & LibraryKlassType) {
         let npt = <JavaClass | JavaInterface | JavaEnum>klass.type;
-        
-        if(npt instanceof JavaClass || npt instanceof JavaEnum){
+
+        if (npt instanceof JavaClass || npt instanceof JavaEnum) {
             let classType = this.currentTypeStore.getType("Class");
-            if(classType){
+            if (classType) {
                 npt.fields.push(npt.createClassField(<NonPrimitiveType>classType));
             }
         }
     }
 
 
-    parseFieldOrMethod(klass: Klass & LibraryKlassType, module: JavaBaseModule, decl: LibraryMethodOrAttributeDeclaration) {
+    parseFieldOrMethod(klass: Klass & LibraryKlassType, module: JavaBaseModule, decl: LibraryClassOrMethodOrAttributeDeclaration) {
 
-        this.genericParameterMapStack.push({}); 
+        this.genericParameterMapStack.push({});
 
         let klassType = <JavaClass | JavaInterface | JavaEnum>klass.type;
 
@@ -543,16 +554,18 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
 
         let type = this.parseType(module);
 
-        let isConstructor: boolean = type == klassType && this.comesToken(TokenType.leftBracket, false);
+        // constructor: identifier of the class (for generic classes parsed as raw type) followed by (
+        let isOwnClass = type == klassType || type.kind == "parameterizedClass" && (<ParameterizedClassType>type).genericDeclaration == klassType;
+        let isConstructor: boolean = isOwnClass && this.comesToken(TokenType.leftBracket, false);
+        if (isConstructor) type = klassType;
 
         let identifier = isConstructor ? klassType.identifier : this.expectIdentifier();
 
         if (decl.type == "method") {
             this.comesToken(TokenType.leftBracket, true);
             // method
-            let m = genericParameters.length == 0 ?
-                new JavaMethod(identifier, EmptyRange.instance, module, modifiers.visibility) :
-                new GenericMethod(identifier, EmptyRange.instance, module, modifiers.visibility, genericParameters);
+            let m = new JavaMethod(identifier, EmptyRange.instance, module, modifiers.visibility);
+            m.genericTypeParameters = genericParameters;
             m.returnParameterType = type;
             m.isConstructor = isConstructor;
             m.documentation = decl.comment;
@@ -562,7 +575,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
                     let isFinal = this.comesToken(TokenType.keywordFinal, true);
                     let type = this.parseType(module);
                     let isEllipsis = this.comesToken(TokenType.ellipsis, true);
-                    if (isEllipsis) type = new JavaArrayType(type, 1, module, EmptyRange.instance);
+                    if (isEllipsis) type = TypeFactory.arrayOf(type, 1);
                     let id = this.expectIdentifier();
                     m.parameters.push(new JavaParameter(id, EmptyRange.instance, module, type, isFinal, isEllipsis, false));
                 } while (this.comesToken(TokenType.comma, true));
@@ -644,7 +657,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
 
             if (mdecl.template) {
                 m.template = mdecl.template;
-                if(m.template.indexOf("&") >= 0){
+                if (m.template.indexOf("&") >= 0) {
                     console.log("WARNING: Template '" + m.template + "' contains letter & instead of §!")
                 }
             }
@@ -657,7 +670,7 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
             let adecl = <LibraryAttributeDeclaration>decl;
             // attribute
             let a = new JavaField(identifier, EmptyRange.instance, module, type, modifiers.visibility);
-            a.hiddenWhenDebugging = (<LibraryAttributeDeclaration> decl).hiddenWhenDebugging;
+            a.hiddenWhenDebugging = (<LibraryAttributeDeclaration>decl).hiddenWhenDebugging;
             a._isStatic = modifiers.static;
             a._isFinal = modifiers.final;
             a.classEnum = klassType;
@@ -666,8 +679,6 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
             a.internalName = adecl.nativeIdentifier || identifier;
             a.template = adecl.template;
             if (typeof adecl.constantValue !== "undefined") {
-                a.initialValue = adecl.constantValue;
-                a.initialValueIsConstant = true;
                 klass[a.internalName] = adecl.constantValue;
             }
 
@@ -681,14 +692,13 @@ export class LibraryDeclarationParser extends LibraryDeclarationLexer {
 
     initEnumValues(enumType: JavaEnum, klass: Klass & LibraryKlassType, module: JavaBaseModule) {
         let values: EnumClass[] = klass.values;
-        for(let value of values){
+        for (let value of values) {
             // attribute
             let a = new JavaField(value.name, EmptyRange.instance, module, enumType, TokenType.keywordPublic);
             a._isStatic = true;
             a._isFinal = true;
             a.classEnum = enumType;
-            a.initialValueIsConstant = true;
-            a.initialValue = value;
+            a.enumOrdinal = value.ordinal;
 
             enumType.fields.push(a);
             klass[a.getInternalName()] = value;

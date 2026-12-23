@@ -1,32 +1,21 @@
 import { TokenType, TokenTypeReadable } from "../../compiler/java/TokenType";
-import { GenericTypeParameter } from "../../compiler/java/types/GenericTypeParameter";
+import { TypeVariable } from "../../compiler/java/types/TypeVariable";
 import { JavaClass } from "../../compiler/java/types/JavaClass";
 import { JavaEnum } from "../../compiler/java/types/JavaEnum";
 import { JavaField } from "../../compiler/java/types/JavaField";
 import { JavaInterface } from "../../compiler/java/types/JavaInterface";
-import { GenericMethod, JavaMethod } from "../../compiler/java/types/JavaMethod";
+import { JavaMethod } from "../../compiler/java/types/JavaMethod";
 import { Visibility } from "../../compiler/java/types/Visibility.ts";
 import { APIPrinter } from "./APIPrinter";
-
-type classEnumInterface = "class" | "enum" | "interface";
 
 export class JavaSyntaxAPIPrinter extends APIPrinter {
 
     indentation: string = "   ";
 
     printClassEnumInterface(cei: JavaClass | JavaEnum | JavaInterface): string {
-        let type: classEnumInterface;
-
-        if (cei instanceof JavaClass) type = "class";
-        if (cei instanceof JavaEnum) type = "enum";
-        if (cei instanceof JavaInterface) type = "interface";
-
         let s: string = ""; 
             s += this.toJavaDocComment(cei.documentation, "");
-        s += "public " + type + " " + cei.identifier;
-        if (cei.genericTypeParameters?.length > 0) {
-            s += '<' + cei.genericTypeParameters.map(gtp => this.genericTypeParameterToString(gtp)).join(", ") + ">"
-        }
+            s += cei.getDeclaration();
 
         s += " {\n";
         if (cei instanceof JavaEnum) {
@@ -55,10 +44,10 @@ export class JavaSyntaxAPIPrinter extends APIPrinter {
         return s;
     }
 
-    genericTypeParameterToString(gtp: GenericTypeParameter) {
+    genericTypeParameterToString(gtp: TypeVariable) {
         let s: string = gtp.identifier;
-        s += (gtp.lowerBound ? " super " + gtp.lowerBound?.pathAndIdentifier : "") +
-            (gtp.upperBounds.length > 0 ? " extends " + gtp.upperBounds.map(ub => ub.pathAndIdentifier).join(" & ") : "");
+        let bounds = gtp.bounds.filter(ub => ub.identifier != "Object");
+        s += bounds.length > 0 ? " extends " + bounds.map(ub => ub.pathAndIdentifierAsDotSeparatedString).join(" & ") : "";
         return s;
     }
 
@@ -85,7 +74,7 @@ export class JavaSyntaxAPIPrinter extends APIPrinter {
         s += this.indentation + this.getVisibility(method.visibility) + " ";
         if(method.isStatic) s += "static ";
         if(method.isFinal) s += "final ";
-        if(method instanceof GenericMethod){
+        if(method.isGeneric()){
             s += "<" + method.genericTypeParameters.map(tp => this.genericTypeParameterToString(tp)).join(", ") + "> ";           
         }
         if(!method.isConstructor){

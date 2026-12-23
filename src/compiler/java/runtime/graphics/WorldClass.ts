@@ -3,16 +3,15 @@ import * as PIXI from 'pixi.js';
 import { CallbackParameter } from '../../../common/interpreter/CallbackParameter.ts';
 import { Interpreter } from '../../../common/interpreter/Interpreter.ts';
 import { Thread } from "../../../common/interpreter/Thread.ts";
-import { ThreadState } from "../../../common/interpreter/ThreadState.ts";
 import { ColorHelper } from '../../lexer/ColorHelper.ts';
 import { LibraryDeclarations } from "../../module/libraries/DeclareType.ts";
 import { NonPrimitiveType } from "../../types/NonPrimitiveType.ts";
 import { ObjectClass } from "../system/javalang/ObjectClassStringClass.ts";
-import { ActorManager } from './ActorManager.ts';
+import { JavaRuntime } from '../JavaRuntime.ts';
 import { GroupClass } from './GroupClass.ts';
 import { ActorType, IActor } from './IActor.ts';
 import { IWorld } from './IWorld.ts';
-import { MouseManager } from './MouseManager2D.ts';
+import { MouseListenerWorld, MouseManager } from './MouseManager2D.ts';
 import { ShapeClass } from './ShapeClass.ts';
 import { GNGEventListenerType, IGNGEventListener } from './gng/IGNGEventListener.ts';
 import { GNGEventlistenerManager } from './gng/GNGEventlistenerManager.ts';
@@ -22,11 +21,12 @@ import { ColorClass } from './ColorClass.ts';
 import { NullPointerExceptionClass } from '../system/javalang/NullPointerExceptionClass.ts';
 import { RuntimeExceptionClass } from '../system/javalang/RuntimeException.ts';
 import { DOM } from '../../../../tools/DOM.ts';
+import { BaseWorldClass } from './BaseWorldClass.ts';
 
 
-export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
+export class WorldClass extends BaseWorldClass implements IWorld, GraphicSystem, MouseListenerWorld {
     static __javaDeclarations: LibraryDeclarations = [
-        { type: "declaration", signature: "class World" },
+        { type: "declaration", signature: "class World extends BaseWorld" },
 
         { type: "method", signature: "World()", java: WorldClass.prototype._cj$_constructor_$World$ },
         { type: "method", signature: "World(int width, int height)", java: WorldClass.prototype._cj$_constructor_$World$int$int },
@@ -53,8 +53,7 @@ export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
         { type: "method", signature: "void setDefaultGroup(Group defaultGroup)", template: `§1.defaultGroup = §2;`, comment: JRC.worldSetDefaultGroupComment },
 
         { type: "method", signature: "void follow(Shape shape, double margin, double xMin, double xMax, double yMin, double yMax)", native: WorldClass.prototype._follow, comment: JRC.worldFollowComment },
-
-        { type: "method", signature: "void addMouseListener(MouseListener mouseListener)", template: `§1.mouseManager.${MouseManager.prototype.addJavaMouseListener.name}(§2);`, comment: JRC.world3dAddMouseListenerComment },
+        { type: "method", signature: "void follow(Shape shape, double marginTop, double marginRight, double marginBottom, double marginLeft, double xMin, double xMax, double yMin, double yMax)", native: WorldClass.prototype._followWit4Margins, comment: JRC.worldFollowComment },
 
         { type: "method", signature: "Shape[] getAllShapes()", native: WorldClass.prototype._getAllShapes, comment: JRC.getAllShapesComment },
 
@@ -78,7 +77,6 @@ export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
 
     app!: PIXI.Application;
 
-    graphicsDiv?: HTMLDivElement;
     resizeObserver?: ResizeObserver;
 
     gngEventlistenerManager!: GNGEventlistenerManager;
@@ -89,7 +87,7 @@ export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
 
     shapesNotAffectedByWorldTransforms: ShapeClass[] = [];
 
-    mouseManager!: MouseManager;
+    hasGUIElementsWithUserDefinedListeners: boolean = false;
 
     tickerFunction?: (ticker: PIXI.Ticker) => void;
 
@@ -109,8 +107,8 @@ export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
         let existingWorld = <WorldClass>interpreter.retrieveObject("WorldClass");
         if (existingWorld) {
 
-            if(this.constructor["type"].identifier != 'World'){
-                throw new RuntimeExceptionClass("Es wurde schon ein World-Objekt instanziert.");
+            if (this.constructor["type"].identifier != 'World') {
+                throw new RuntimeExceptionClass("Es wurde schon ein World-Objekt instanziiert.");
             }
 
             t.s.push(existingWorld);
@@ -120,8 +118,7 @@ export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
             return existingWorld;
         }
 
-        let oldstate = t.state;
-        t.state = ThreadState.waiting;
+        const token = t.block();
 
         interpreter.storeObject("WorldClass", this);
 
@@ -164,26 +161,22 @@ export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
             this.app!.ticker.maxFPS = 30;
             this.app!.ticker.minFPS = 30;
 
-            interpreter.isExternalTimer = true;
+            interpreter.runLoop.isExternalTimer = true;
 
-            this.mouseManager = new MouseManager(this, interpreter.graphicsManager?.coordinatesDiv);
+            this.mouseManager = new MouseManager(this, this.graphicsDiv, interpreter.graphicsManager?.coordinatesDiv);
             this.mouseManager.registerListeners();
 
             this.gngEventlistenerManager = new GNGEventlistenerManager(interpreter, this);
 
             await interpreter.graphicsManager?.initPixiUserSpritesheet();
 
-            t.state = oldstate;
-
-            t.s.push(this);
-
-            if (callback) callback();
+            if (t.unblock(token, this) && callback) callback();
         });
 
     }
 
     tick(elapsedMS: number, interpreter: Interpreter) {
-        interpreter.timerFunction(33);
+        interpreter.runLoop.tick(33);
     }
 
     addCallbacks(interpreter: Interpreter) {
@@ -195,7 +188,7 @@ export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
         }
 
         let onProgramStoppedCallback = () => {
-            if(this.interpreter.getMain().getRepl().state == "standalone") return;
+            if (this.interpreter.getMain().getRepl().state == "standalone") return;
             this.onProgramStopped();
             interpreter.eventManager.off(onProgramStoppedCallback);
             this.mouseManager.removeAllListeners();
@@ -209,15 +202,16 @@ export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
     destroyWorld(interpreter: Interpreter) {
 
         this.mouseManager.unregisterListeners();
-        this.interpreter.actorManager.clear();
+        JavaRuntime.of(this.interpreter).actorManager.clear();
         this.gngEventlistenerManager.clear();
 
-        interpreter.isExternalTimer = false;
+        interpreter.runLoop.isExternalTimer = false;
         this.app?.destroy({ removeView: true }, {});
         //@ts-ignore
         this.app = undefined;
         this.resizeObserver?.disconnect();
         this.graphicsDiv?.remove();
+        this.hasGUIElementsWithUserDefinedListeners = false;
         interpreter.deleteObject("WorldClass");
 
     }
@@ -257,6 +251,8 @@ export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
         this.app!.canvas.style.height = newCanvasHeight + "px";
 
         interpreter.graphicsManager?.resizeGraphicsDivHeight();
+
+        this.computeCurrentWorldBounds();
 
     }
 
@@ -430,7 +426,7 @@ export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
         this.shapesNotAffectedByWorldTransforms.forEach(
             (shape) => {
                 shape._mirrorY();
-                shape._setY(2*centerY - shape._getCenterY());
+                shape._setY(2 * centerY - shape._getCenterY());
             });
     }
 
@@ -467,7 +463,8 @@ export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
         return "2D-World";
     }
 
-    _follow(shape: ShapeClass, margin: number, xMin: number, xMax: number, yMin: number, yMax: number) {
+    _followWit4Margins(shape: ShapeClass, marginTop: number, marginRight: number, marginBottom: number, marginLeft: number, xMin: number, xMax: number, yMin: number, yMax: number) {
+
         if (shape == null) throw new RuntimeExceptionClass(JRC.shapeNullError());
         if (shape.isDestroyed) throw new RuntimeExceptionClass(JRC.shapeAlreadyDestroyedError());
 
@@ -477,22 +474,22 @@ export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
         let shapeX: number = shape._getCenterX();
         let shapeY: number = shape._getCenterY();
 
-        let outsideRight = shapeX - (this.currentLeft + this.currentWidth - margin);
+        let outsideRight = shapeX - (this.currentLeft + this.currentWidth - marginRight);
         if (outsideRight > 0 && this.currentLeft + this.currentWidth < xMax) {
             moveX = -outsideRight;
         }
 
-        let outsideLeft = (this.currentLeft + margin) - shapeX;
+        let outsideLeft = (this.currentLeft + marginLeft) - shapeX;
         if (outsideLeft > 0 && this.currentLeft > xMin) {
             moveX = outsideLeft;
         }
 
-        let outsideBottom = shapeY - (this.currentTop + this.currentHeight - margin);
+        let outsideBottom = shapeY - (this.currentTop + this.currentHeight - marginBottom);
         if (outsideBottom > 0 && this.currentTop + this.currentHeight <= yMax) {
             moveY = -outsideBottom;
         }
 
-        let outsideTop = (this.currentTop + margin) - shapeY;
+        let outsideTop = (this.currentTop + marginTop) - shapeY;
         if (outsideTop > 0 && this.currentTop >= yMin) {
             moveY = outsideTop;
         }
@@ -518,6 +515,11 @@ export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
 
     }
 
+
+    _follow(shape: ShapeClass, margin: number, xMin: number, xMax: number, yMin: number, yMax: number) {
+        this._followWit4Margins(shape, margin, margin, margin, margin, xMin, xMax, yMin, yMax);
+    }
+
     static _getWorld(t: Thread) {
         const w = t.scheduler.interpreter.retrieveObject("WorldClass");
         if (w == undefined) {
@@ -526,9 +528,22 @@ export class WorldClass extends ObjectClass implements IWorld, GraphicSystem {
         t.s.push(w);
     }
 
-    _getAllShapes(){
+    _getAllShapes() {
         return this.shapesWhichBelongToNoGroup.slice();
     }
 
+    normalizedCoordinatesToXY(xNormalized: number, yNormalized: number): { x: number, y: number } {
+        let x = this.width * xNormalized;
+        let y = this.height * yNormalized;
+
+        let p = new PIXI.Point(x, y);
+        this.app.stage.localTransform.applyInverse(p, p);
+
+        return { x: p.x, y: p.y };
+    }
+
+    getInterpreter(): Interpreter {
+        return this.interpreter;
+    }
 }
 

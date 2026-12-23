@@ -12,8 +12,8 @@ import { ErrorMarker } from "../common/monacoproviders/ErrorMarker.ts";
 import { Range } from "../common/range/Range.ts";
 import { TypeResolver } from "./TypeResolver/TypeResolver";
 import { CodeGenerator } from "./codegenerator/CodeGenerator";
-import { ExceptionTree } from "./codegenerator/ExceptionTree.ts";
-import { LabelCodeSnippet } from "./codegenerator/LabelManager.ts";
+import { resetRegisterCounter } from "./codegenerator/Expr.ts";
+import { TypeFactory } from "./types/generics/TypeFactory.ts";
 import { Lexer } from "./lexer/Lexer";
 import { JavaCompiledModule } from "./module/JavaCompiledModule.ts";
 import { JavaModuleManager } from "./module/JavaModuleManager";
@@ -23,6 +23,9 @@ import { CompilingProgressManager, CompilingProgressManagerException } from "./C
 import { JavaLibraryModule } from "./module/libraries/JavaLibraryModule.ts";
 import { GenerateGetterAndSetterQuickfixHelper } from "./monacoproviders/quickfix/GenerateGetterAndSetterQuickfix.ts";
 import { SemicolonInserter } from "./monacoproviders/quickfix/SemicolonInserter.ts";
+import { JavaLibraryManager } from "./runtime/JavaLibraryManager.ts";
+import { JavaExecutable } from "./JavaExecutable.ts";
+import type { CompilerUserLibrary } from "../common/module/CompilerUserLibrary";
 
 
 
@@ -42,24 +45,34 @@ export class JavaCompiler implements Compiler {
 
     #errors: Error[] = [];
 
-    #lastCompiledExecutable?: Executable;
+    #lastCompiledExecutable?: JavaExecutable;
 
     #files: CompilerFile[] = [];
+
+    #userLibraries: CompilerUserLibrary[] = [];
+    #userLibraryFiles: CompilerFile[] = [];
+    #userLibrariesKey: string = "";
 
     eventManager: EventManager<CompilerEvents> = new EventManager();
 
     #progressManager = new CompilingProgressManager();
 
-    #compileTimer: number;
+    #compileTimer: number | undefined;
     lastTimeCompilationStarted: number = 0;
+
+    /** the compilation run in progress (see triggerCompile) */
+    #currentRun: Promise<void> | undefined;
+    #compilationRequestedDuringRun: boolean = false;
 
     constructor(public main?: IMain, private errorMarker?: ErrorMarker) {
         this.libraryModuleManager = new JavaLibraryModuleManager();
         this.moduleManager = new JavaModuleManager();
+        this.moduleManager.typeNameResolver.setLibraryModuleManager(this.libraryModuleManager);
     }
 
     setAdditionalModules(...modules: JavaLibraryModule[]) {
         this.libraryModuleManager = new JavaLibraryModuleManager(...modules);
+        this.moduleManager.typeNameResolver.setLibraryModuleManager(this.libraryModuleManager);
     }
 
     getType(identifier: string): BaseType | undefined {
@@ -68,22 +81,43 @@ export class JavaCompiler implements Compiler {
 
     setFiles(files: CompilerFile[]) {
         this.#files = files;
-        this.moduleManager.setupModulesBeforeCompiliation(this.#files);
+        this.moduleManager.setupModulesBeforeCompiliation([...this.#files, ...this.#userLibraryFiles]);
+    }
+
+    /**
+     * Files of these user library versions are compiled as hidden modules together with the workspace's files (see
+     * TypeNameResolver). Changing the set of libraries recompiles everything.
+     */
+    setUserLibraries(libraries: CompilerUserLibrary[]) {
+        let key = libraries.map(l => l.versionId).sort((a, b) => a - b).join(",");
+        if (key == this.#userLibrariesKey) return;
+        this.#userLibrariesKey = key;
+        this.#userLibraries = libraries.slice();
+        this.#userLibraryFiles = this.moduleManager.setUserLibraries(libraries);
+        this.moduleManager.getModules().forEach(m => m.setDirty(true));
+    }
+
+    getUserLibraries(): CompilerUserLibrary[] {
+        return this.#userLibraries;
     }
 
     async compileIfDirty(onlyForCodeCompletion: boolean = false): Promise<Executable | undefined> {
         // if we're not in test mode:
         if (this.main) {
-            if (this.main.getInterpreter().isRunningOrPaused()) return;
+            if (this.main.getInterpreter().isRunningOrPaused() && 
+            this.main.getSettings().getValue("editor.stopRunningProgramOnWhenEditingSourcecode") != "no"){
+                return;
+            } 
+            
             const currentWorkspace = this.main?.getCurrentWorkspace();
             if (!currentWorkspace) return;
             this.moduleManager.workspace = currentWorkspace;
             this.#files = currentWorkspace.getFiles()
-            .filter(file => FileTypeManager.filenameToFileType(file.name).language == 'myJava' 
-                && !file.isFolder);
+                .filter(file => FileTypeManager.filenameToFileType(file.name, this.main.getCurrentProgrammingLanguage()).language == 'myJava'
+                    && !file.isFolder);
         }
 
-        this.moduleManager.setupModulesBeforeCompiliation(this.#files);
+        this.moduleManager.setupModulesBeforeCompiliation([...this.#files, ...this.#userLibraryFiles]);
 
         // we call moduleManager.getNewOrDirtyModules before iterativelySetDirtyFlags
         // to check if ANY file has changed/is new since last compilation run:
@@ -110,15 +144,22 @@ export class JavaCompiler implements Compiler {
 
         this.moduleManager.emptyTypeStore();
 
-        LabelCodeSnippet.resetCount();
+        TypeFactory.clearCaches();
+
+        resetRegisterCounter();
 
         const cleanModules = this.moduleManager.getUnChangedModules();
         cleanModules.forEach(cm => cm.registerTypesAtTypestore(this.moduleManager.typestore))
+
+        // The user may edit files while the compiler yields to the event loop (see CompilingProgressManager),
+        // so only the version of a file which the compiler has read counts as compiled.
+        const compiledVersions = new Map<JavaCompiledModule, number>();
 
         for (const module of newOrDirtyModules) {
 
             module.resetBeforeCompilation();
 
+            compiledVersions.set(module, module.file.getLocalVersion());
             const lexerOutput = new Lexer().lex(module.file.getText());
             module.storeLexerOutput(lexerOutput);
             await this.#progressManager.interruptIfNeeded();
@@ -130,8 +171,6 @@ export class JavaCompiler implements Compiler {
 
         const typeResolver = new TypeResolver(this.moduleManager, this.libraryModuleManager);
 
-        const exceptionTree = new ExceptionTree(this.libraryModuleManager.typestore, this.moduleManager.typestore);
-
         // resolve returns false if cyclic references are found. In this case we don't continue compiling.
         if (typeResolver.resolve()) {
 
@@ -140,7 +179,7 @@ export class JavaCompiler implements Compiler {
 
             for (const module of newOrDirtyModules) {
                 const codegenerator = new CodeGenerator(module, this.libraryModuleManager.typestore,
-                    this.moduleManager.typestore, exceptionTree, this.#progressManager, this.main?.getSettings());
+                    this.moduleManager.typestore, this.#progressManager, this.main?.getSettings());
                 await codegenerator.start();
                 await this.#progressManager.interruptIfNeeded();
             }
@@ -148,13 +187,18 @@ export class JavaCompiler implements Compiler {
             if (onlyForCodeCompletion) return;
 
             for (const module of newOrDirtyModules) {
-                module.setDirty(false);
+                module.setCompiledVersion(compiledVersions.get(module)!);
             }
 
         }
 
-
-        await this.#progressManager.interruptIfNeeded();
+        // Compile the steps of new programs to javascript functions one module at a time and yield in between.
+        // Otherwise Interpreter.setExecutable would do it for all modules at once. Programs of unchanged
+        // modules keep their functions.
+        for (const module of this.moduleManager.getModules()) {
+            this.moduleManager.compileModuleToJavascript(module);
+            await this.#progressManager.interruptIfNeeded();
+        }
 
         const klassObjectRegistry: KlassObjectRegistry = {};
 
@@ -164,22 +208,27 @@ export class JavaCompiler implements Compiler {
 
         this.moduleManager.setDependsOnModuleWithErrorsFlag();
 
-        const executable = new Executable(
+        const executable = new JavaExecutable(
             klassObjectRegistry,
             this.moduleManager,
             this.libraryModuleManager,
-            this.#errors, exceptionTree
+            this.#errors
         );
 
         this.#lastCompiledExecutable = executable;
 
         this.eventManager.fire("compilationFinishedWithNewExecutable", this.#lastCompiledExecutable);
 
+        this.main?.getDisassembler()?.disassemble();
+
         setTimeout(() => {
             // this doesn't hurry, so give browser's main thread time to do its chores            
-            for (const module of this.#lastCompiledExecutable.moduleManager.modules) {
+            for (const module of this.#lastCompiledExecutable.getModuleManager().getModules()) {
                 this.errorMarker?.markErrorsOfModule(module);
-                GenerateGetterAndSetterQuickfixHelper.start(module);
+                if (module.userLibrary) continue;
+                if (this.main?.getSettings().getValue("editor.quickFix.getterAndSetter") == "offer") {
+                    GenerateGetterAndSetterQuickfixHelper.start(module);
+                }
                 SemicolonInserter.start(module, this.main);
             }
         }, 10);
@@ -187,84 +236,124 @@ export class JavaCompiler implements Compiler {
         return executable;
     }
 
-    /**
-     * If user presses . or <ctrl> + <space> then we assume that only
-     * currently edited file is dirty, therefore it suffices to compile only this module.
-     */
-    async updateSingleModuleForCodeCompletion(module: JavaCompiledModule): Promise<"success" | "completeCompilingNecessary"> {
-        if (!module) return "completeCompilingNecessary";
+    // /**
+    //  * If user presses . or <ctrl> + <space> then we assume that only
+    //  * currently edited file is dirty, therefore it suffices to compile only this module.
+    //  */
+    // async updateSingleModuleForCodeCompletion(module: JavaCompiledModule): Promise<"success" | "completeCompilingNecessary"> {
+    //     if (!module) return "completeCompilingNecessary";
 
-        if (!module.isDirty()) return "success";
+    //     if (!module.isDirty()) return "success";
 
-        const moduleManagerCopy = this.moduleManager.copy(module);
+    //     const moduleManagerCopy = this.moduleManager.copy(module);
 
-        module.compiledSymbolsUsageTracker.clear();
-        module.systemSymbolsUsageTracker.clear();
+    //     module.compiledSymbolsUsageTracker.clear();
+    //     module.systemSymbolsUsageTracker.clear();
 
-        module.resetBeforeCompilation();
+    //     module.resetBeforeCompilation();
 
-        const lexerOutput = new Lexer().lex(module.file.getText());
-        module.storeLexerOutput(lexerOutput);
+    //     const lexerOutput = new Lexer().lex(module.file.getText());
+    //     module.storeLexerOutput(lexerOutput);
 
-        const parser = new Parser(module);
-        parser.parse();
+    //     const parser = new Parser(module);
+    //     parser.parse();
 
-        const typeResolver = new TypeResolver(moduleManagerCopy, this.libraryModuleManager);
+    //     const typeResolver = new TypeResolver(moduleManagerCopy, this.libraryModuleManager);
 
-        // resolve returns false if cyclic references are found. In this case we don't continue compiling.
-        if (!typeResolver.resolve()) {
-            return "completeCompilingNecessary";
-        }
+    //     // resolve returns false if cyclic references are found. In this case we don't continue compiling.
+    //     if (!typeResolver.resolve()) {
+    //         return "completeCompilingNecessary";
+    //     }
 
-        // this.moduleManager.typestore.initFastExtendsImplementsLookup();
+    //     // this.moduleManager.typestore.initFastExtendsImplementsLookup();
 
-        const exceptionTree = new ExceptionTree(this.libraryModuleManager.typestore, this.moduleManager.typestore);
+    //     const exceptionTree = new ExceptionTree(this.libraryModuleManager.typestore, this.moduleManager.typestore);
 
-        const codegenerator = new CodeGenerator(module, this.libraryModuleManager.typestore,
-            this.moduleManager.typestore, exceptionTree, this.#progressManager, this.main?.getSettings());
-        await codegenerator.start();
+    //     const codegenerator = new CodeGenerator(module, this.libraryModuleManager.typestore,
+    //         this.moduleManager.typestore, exceptionTree, this.#progressManager, this.main?.getSettings());
+    //     await codegenerator.start();
 
-        /**
-         * The compilation run we did is not sufficient to produce a up to date executable,
-         * so we mark module as dirty to force new compilation
-         */
-        module.setDirty(true);
+    //     /**
+    //      * The compilation run we did is not sufficient to produce an up-to-date executable,
+    //      * so we mark module as dirty to force new compilation
+    //      */
+    //     module.setDirty(true);
 
-        return "success";
-    }
+    //     return "success";
+    // }
 
     /**
      * Schedules a compilation in the near future and returns.
      * Cancels a previously scheduled compilation.
      */
     triggerCompile() {
-        if (this.#compileTimer) {
-            clearTimeout(this.#compileTimer)
+        if (this.#currentRun) {
+            // Never start a second run while one is in progress (it yields to the event loop now and then): both
+            // would work on the same modules and typestores. The current run triggers the next one when it's done.
+            this.#compilationRequestedDuringRun = true;
+            return;
         }
+
+        this.#clearCompileTimer();
 
         // ensure that there's at least compileTimeout ms between two compilation runs
         let timeout: number = compileTimeout - (performance.now() - this.lastTimeCompilationStarted);
         if (timeout < 0) timeout = 0;
 
-
-        // eslint-disable-next-line @typescript-eslint/no-misused-promises
-        this.#compileTimer = window.setTimeout(async () => {
-            do {
-                try {
-                    this.lastTimeCompilationStarted = performance.now();
-                    this.#progressManager.initBeforeCompiling();
-                    await this.compileIfDirty();
-                    this.#progressManager.afterCompiling();
-                    this.eventManager.fire("compilationFinished");
-                } catch (exception) {
-                    console.log(exception);
-                    this.#progressManager.afterCompiling(exception.toString());
-                    if (!(exception instanceof CompilingProgressManagerException)) {
-                        break;   // if this.progressManager.restartNecessary then we would get an infinite loop if we wouldn't break
-                    }
-                }
-            } while (this.#progressManager.restartNecessary())
+        this.#compileTimer = window.setTimeout(() => {
+            this.#compileTimer = undefined;
+            this.#startCompilationRun();
         }, timeout)
+    }
+
+    /**
+     * Compiles all edits now and resolves as soon as they are compiled: waits for a compilation run in progress and
+     * starts a run scheduled by triggerCompile at once instead of after the usual delay. The start button uses
+     * this, as the edited module isn't startable until it's compiled.
+     */
+    async finishPendingCompilation(): Promise<void> {
+        // a few rounds at most: edits made meanwhile (the user may go on typing) need another run
+        for (let round = 0; round < 3; round++) {
+            while (this.#currentRun) await this.#currentRun;
+            this.#clearCompileTimer();
+            // does nothing if there are no edits
+            await this.#startCompilationRun();
+            if (this.#compileTimer === undefined) return;
+        }
+    }
+
+    #startCompilationRun(): Promise<void> {
+        this.#compilationRequestedDuringRun = false;
+
+        const run = (async () => {
+            try {
+                this.lastTimeCompilationStarted = performance.now();
+                this.#progressManager.initBeforeCompiling();
+                await this.compileIfDirty();
+                this.#progressManager.afterCompiling();
+                this.eventManager.fire("compilationFinished");
+            } catch (exception) {
+                console.log(exception);
+                this.#progressManager.afterCompiling(exception.toString());
+            }
+
+            this.#currentRun = undefined;
+            if (this.#compilationRequestedDuringRun) {
+                this.#compilationRequestedDuringRun = false;
+                this.triggerCompile();
+            }
+        })();
+
+        // compileIfDirty is awaited above, so the code above which resets #currentRun runs after this assignment
+        this.#currentRun = run;
+        return run;
+    }
+
+    #clearCompileTimer() {
+        if (this.#compileTimer !== undefined) {
+            clearTimeout(this.#compileTimer);
+            this.#compileTimer = undefined;
+        }
     }
 
     findModuleByFile(file: CompilerFile): Module | undefined {
@@ -272,11 +361,11 @@ export class JavaCompiler implements Compiler {
     }
 
     getAllModules(): Module[] {
-        return this.moduleManager.modules;
+        return this.moduleManager.getModules();
     }
 
-    forceRecompililation(): void {
-        this.moduleManager.modules.forEach(m => m.setDirty(true));
+    forceRecompilation(): void {
+        this.moduleManager.getModules().forEach(m => m.setDirty(true));
         this.triggerCompile();
     }
 
@@ -289,54 +378,41 @@ export class JavaCompiler implements Compiler {
         const module = this.findModuleByFile(file);
         if (!module) return [];
 
-        const list: Error[] = module.errors.slice();
-
-        list.sort((a, b) => {
-            return Range.compareRangesUsingStarts(a.range, b.range);
-        });
-
-        for (let i = 0; i < list.length - 1; i++) {
-            const e1 = list[i];
-            const e2 = list[i + 1];
-            if (e1.range.startLineNumber == e2.range.startLineNumber && e1.range.startColumn + 10 > e2.range.startColumn) {
-                if (this.#errorLevelCompare(e1.level, e2.level) == 1) {
-                    list.splice(i + 1, 1);
-                } else {
-                    list.splice(i, 1);
-                }
-                i--;
-            }
-        }
-
-        return list;
+        return module.getSortedAndFilteredErrors();
     }
+    
+    // async interruptAndStartOverAgain(onlyForCodeCompletion: boolean): Promise<void> {
+    //     if (this.#progressManager.isInsideCompilationRun) {
+    //         this.#progressManager.interruptCompilerIfRunning(false);
+    //     }
+    //     this.#progressManager.initBeforeCompiling();
+    //     try {
+    //         await this.compileIfDirty(onlyForCodeCompletion);
+    //     } catch (ex) {
 
-    #errorLevelCompare(level1: ErrorLevel, level2: ErrorLevel): number {
-        if (level1 == "error") return 1;
-        if (level2 == "error") return -1;
-        if (level1 == "warning") return 1;
-        if (level2 == "warning") return -1;
-        return 1;
-    }
+    //     }
+    //     this.#progressManager.afterCompiling();
 
-    async interruptAndStartOverAgain(onlyForCodeCompletion: boolean): Promise<void> {
-        if (this.#progressManager.isInsideCompilationRun) {
-            this.#progressManager.interruptCompilerIfRunning(false);
-        }
-        this.#progressManager.initBeforeCompiling();
-        try {
-            await this.compileIfDirty(onlyForCodeCompletion);
-        } catch (ex){
-
-        }
-        this.#progressManager.afterCompiling();
-
-    }
+    // }
 
     async waitTillCompilationFinished(): Promise<void> {
         return new Promise((resolve) => {
             this.eventManager.on("compilationFinished", resolve);
         })
+    }
+
+    #librariesKey?: string;
+
+    setLibraries(libraryIds: string[]): void {
+        // building the library types takes a while, so don't do it again for the same libraries
+        let key = (libraryIds ?? []).slice().sort().join(",");
+        if (key === this.#librariesKey) return;
+        this.#librariesKey = key;
+        this.moduleManager.getModules().forEach(m => m.setDirty(true));
+
+        let libManager = new JavaLibraryManager();
+        libManager.addLibraries(...libraryIds);
+        libManager.addLibrariesToCompiler(this);
     }
 
 }

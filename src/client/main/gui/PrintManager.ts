@@ -11,7 +11,7 @@ type PrintCommand = {
     newLine: boolean;
 }
 
-export class PrintManager implements IPrintManager {
+export class PrintManager extends IPrintManager {
 
     color: string = "";
     lastSpan: string = "";
@@ -31,6 +31,7 @@ export class PrintManager implements IPrintManager {
     beginOfLineState: boolean = true; // Spaces at begin of line are converted to &nbsp;
 
     constructor(private $runDiv: JQuery<HTMLElement>, private main: MainBase) {
+        super();
         jQuery(() => {
             this.$outputDiv = $runDiv.find('.jo_output');
             this.clear();
@@ -191,6 +192,7 @@ export class PrintManager implements IPrintManager {
     }
 
     clear() {
+        if(!this.$outputDiv) return;
         this.$outputDiv.empty();
         this.$lastDiv = jQuery('<div></div>');
         this.$lines.push(this.$lastDiv);
@@ -201,7 +203,7 @@ export class PrintManager implements IPrintManager {
         this.printCommands = [];
     }
 
-    print(text: string | null, withNewline: boolean, color: string|number|ColorClass|undefined) {
+    printIntern(text: string | null, withNewline: boolean, color: string|number|ColorClass|undefined) {
         if (text == null) text = "";
 
         if(withNewline) text += "\n";
@@ -252,6 +254,15 @@ export class PrintManager implements IPrintManager {
         this.flush();
         this.$lines.push(jQuery(htmlElement));
         this.$outputDiv.append(jQuery(htmlElement));
+
+        // subsequent output goes below the element (and not into the line div above it)
+        this.$lastDiv = jQuery('<div></div>');
+        this.$outputDiv.append(this.$lastDiv);
+        this.$lines.push(this.$lastDiv);
+        this.lastSpan = "";
+        this.$lastSpan = null;
+        this.currentLinelength = 0;
+        this.beginOfLineState = true;
     }
 
 }

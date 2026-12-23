@@ -12,9 +12,29 @@ export class InterpreterMessages {
     "en": "System exception: ",
     })
 
+    static InternalCompilerError = () => lm({
+    "de": "Interner Fehler, siehe Konsolenausgabe des Browsers",
+    "en": "Internal error, see browser console output",
+    })
+
+    static StackOverflow = (maximum: number) => lm({
+    "de": `Es sind mehr als ${maximum.toLocaleString("de-DE")} Methodenaufrufe ineinander geschachtelt. Ruft sich eine Methode endlos selbst auf?`,
+    "en": `More than ${maximum.toLocaleString("en-US")} method calls are nested inside each other. Does a method call itself endlessly?`,
+    })
+
+    static OmittedCalls = (count: number) => lm({
+    "de": `... ${count.toLocaleString("de-DE")} weitere Aufrufe ...`,
+    "en": `... ${count.toLocaleString("en-US")} more calls ...`,
+    })
+
     static NullPointerException = () => lm({
     "de": "Auf ein Attribut/eine Methode von null kann nicht zugegriffen werden.",
     "en": "Can't access field/method of null.",
+    })
+
+    static MatchException = () => lm({
+    "de": "Kein Zweig der switch-Anweisung passt zum Wert (z.B. weil eine Record-Komponente null ist).",
+    "en": "No label of the switch matches the value (e.g. because a record component is null).",
     })
 
     static ClassCastException = (type: string, destType: string) => lm({
@@ -30,6 +50,11 @@ export class InterpreterMessages {
     static SimpleArrayIndexOutOfBoundsException = () => lm({
     "de": `Zugriff auf ein Element außerhalb des Arrays (d.h. index < 0 oder >= Anzahl der Elemente)`,
     "en": `The index is out of bounds of this array.`,
+    })
+
+    static AccessingElementOfNullArray = () => lm({
+    "de": `Zugriff auf ein Element eines null-Arrays.`,
+    "en": `Accessing an element of a null array.`,
     })
 
     static ArrayIndexOutOfBoundsException = (index: number, length: number, dimension: number) => lm({

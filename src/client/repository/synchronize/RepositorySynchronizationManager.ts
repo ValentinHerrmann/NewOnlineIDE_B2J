@@ -13,6 +13,7 @@ import { SynchroFile, SynchroWorkspace } from "./SynchroWorkspace.js";
 import * as monaco from 'monaco-editor'
 import { RepoSMessages } from '../language/RepositoryMessages.js';
 import { enableDragDropTouch } from "@dragdroptouch/drag-drop-touch";
+import { ProgrammingLanguageData } from '../../../compiler/common/programminglanguage/ProgrammingLanguageData.js';
 
 
 type FileElement = {
@@ -85,10 +86,15 @@ export class SynchronizationManager {
 
     repositoryIsWritable: boolean;
 
+    monacoLanguageSelector: string;
+
     constructor(public main: Main) {
     }
 
     synchronizeWithWorkspace(workspace: Workspace) {
+
+        let language = workspace.settings.language ?? "Java";
+        this.monacoLanguageSelector = ProgrammingLanguageData[language]?.monacoLanguageSelector ?? "myJava";
 
         this.gainRepositoryLock(workspace.repository_id, (success) => {
             if (success) {
@@ -242,8 +248,8 @@ export class SynchronizationManager {
         });
 
         this.diffEditor.setModel({
-            original: monaco.editor.createModel(RepoSMessages.chooseFile(), "myJava"),
-            modified: monaco.editor.createModel(RepoSMessages.chooseFile(), "myJava")
+            original: monaco.editor.createModel(RepoSMessages.chooseFile(), this.monacoLanguageSelector),
+            modified: monaco.editor.createModel(RepoSMessages.chooseFile(), this.monacoLanguageSelector)
         });
 
         this.diffEditor.updateOptions({
@@ -260,8 +266,7 @@ export class SynchronizationManager {
         }
 
         if (this.rightSynchroWorkspace == this.currentRepositorySynchroWorkspace) {
-            let writable: string = this.repositoryIsWritable ? RepoSMessages.withWriteAccess() : RepoSMessages.withoutWriteAccess();
-            this.setHeader("right", RepoSMessages.repoCurrentVersion(writable));
+            this.setHeader("right", RepoSMessages.repositoryCurrentVersionWithAccess(this.repositoryIsWritable));
             this.$backToCurrentRepositoryVersionButton.hide();
         } else {
             this.setHeader("right", this.rightSynchroWorkspace.name + ":");
@@ -330,11 +335,19 @@ export class SynchronizationManager {
     initGUI() {
         this.guiReady = true;
         let $synchroDiv = jQuery('#synchronize-div');
+        $synchroDiv.addClass('jo_synchro_view');
         let that = this;
 
         $synchroDiv.append(
 
-            this.$mainHeadingDiv = jQuery(`<div id="jo_synchro_main_heading"><span id="jo_synchro_main_heading_text">${RepoSMessages.synchronizeWorkspaceWithRepository()}</span></div>`),
+            this.$mainHeadingDiv = jQuery(
+                `<div id="jo_synchro_main_heading">
+                    <div class="jo_synchro_titleBlock">
+                        <div id="jo_synchro_main_heading_text">${RepoSMessages.synchronizeWorkspaceWithRepository()}</div>
+                        <div class="jo_synchro_subtitle">${RepoSMessages.synchronizeSubtitle()}</div>
+                    </div>
+                </div>`
+            ),
 
             this.$belowMainHeadingDiv = makeDiv("jo_synchro_below_main_heading"));
 
@@ -350,7 +363,12 @@ export class SynchronizationManager {
         this.$leftDiv = makeDiv("jo_synchro_leftDiv");
         this.$historyOuterDiv = makeDiv("jo_synchro_historyOuterDiv");
 
-        this.$historyOuterDiv.append(jQuery(`<div id="jo_synchro_historyHeader"><div class="jo_synchro_tabHeading">${RepoSMessages.history()}</div></div>)`));
+        this.$historyOuterDiv.append(jQuery(
+            `<div id="jo_synchro_historyHeader">
+                <div class="jo_synchro_tabHeading">${RepoSMessages.history()}</div>
+                <div class="jo_synchro_historyHint">${RepoSMessages.historyHint()}</div>
+            </div>`
+        ));
 
         this.$belowMainHeadingDiv.append(this.$leftDiv, this.$historyOuterDiv);
 
@@ -404,7 +422,7 @@ export class SynchronizationManager {
         this.$backToCurrentRepositoryVersionButton.on('click', () => {
             that.backToCurrentRepositoryVersion();
         });
-        this.$backToWorkspaceButton.hide();
+        this.$backToCurrentRepositoryVersionButton.hide();
 
         this.$fileListHeaderDivs[0].append(this.$writeWorkspaceChangesButton = jQuery(`<div id="jo_synchro_writeChangesButton" class="jo_synchro_button">${RepoSMessages.saveWorkspaceChanges()}</div>`));
         this.$writeWorkspaceChangesButton.on(`click`, () => {

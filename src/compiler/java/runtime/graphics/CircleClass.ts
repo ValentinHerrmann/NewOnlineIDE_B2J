@@ -8,6 +8,7 @@ import { CallbackFunction } from '../../../common/interpreter/StepFunction';
 import { StringClass } from '../system/javalang/ObjectClassStringClass';
 import { CallbackParameter } from '../../../common/interpreter/CallbackParameter';
 import { JRC } from '../../language/JavaRuntimeLibraryComments';
+import { getScaleX } from './PixiHelper';
 
 export class CircleClass extends FilledShapeClass {
     static __javaDeclarations: LibraryDeclarations = [
@@ -68,10 +69,9 @@ export class CircleClass extends FilledShapeClass {
 
     _mj$copy$Circle$(t: Thread, callback: CallbackFunction){
         let copy = new CircleClass();
-        copy._cj$_constructor_$Circle$double$double$double(t, callback, this.mx, this.my, this.radius);
+        copy._cj$_constructor_$Circle$double$double$double(t, undefined, this.mx, this.my, this.radius);
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if(callback) callback();
     }
 
@@ -103,8 +103,7 @@ export class CircleClass extends FilledShapeClass {
         g.circle(this.mx, this.my, this.radius);
 
         if (this.fillColor != null) {
-            g.fill(this.fillColor);
-            g.alpha = this.fillAlpha;
+            g.fill({ color: this.fillColor, alpha: this.fillAlpha });
         }
 
         if (this.borderColor != null) {
@@ -121,7 +120,7 @@ export class CircleClass extends FilledShapeClass {
     };
 
     _setRadius(radius: number){
-        this.radius = radius / this.container.scale.x;
+        this.radius = radius / getScaleX(this.container);
 
         this.render();
     }
@@ -147,12 +146,12 @@ export class CircleClass extends FilledShapeClass {
             let p1 = new PIXI.Point(this.centerXInitial, this.centerYInitial);
             this.container.worldTransform.apply(p1, p1);
 
-            let radius1 = this.radius * this.container.scale.x
+            let radius1 = this.radius * getScaleX(this.container)
 
             let p2 = new PIXI.Point(otherShape.centerXInitial, otherShape.centerYInitial);
             otherShape.container.worldTransform.apply(p2, p2);
 
-            let radius2 = otherShape.radius * otherShape.container.scale.x
+            let radius2 = otherShape.radius * getScaleX(otherShape.container)
 
             let d1 = p1.x - p2.x;
             let d2 = p1.y - p2.y;

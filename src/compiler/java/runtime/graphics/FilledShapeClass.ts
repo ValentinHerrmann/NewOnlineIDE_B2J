@@ -15,7 +15,7 @@ export class FilledShapeClass extends ShapeClass {
 
         { type: "method", signature: "FilledShape()", java: FilledShapeClass.prototype._cj$_constructor_$FilledShape$ },
         { type: "method", signature: "Color getFillColor()", native: FilledShapeClass.prototype._getFillColor , comment: JRC.fsGetFillColorComment},
-        { type: "method", signature: "int getFillColorAsInt()", native: FilledShapeClass.prototype._getFillColorAsInt , comment: JRC.fsGetFillColorComment},
+        { type: "method", signature: "int getFillColorAsInt()", native: FilledShapeClass.prototype._getFillColorAsInt , comment: JRC.fsGetFillColorAsIntComment},
         { type: "method", signature: "final This setFillColor(Color color)", native: FilledShapeClass.prototype._setFillColorColor , comment: JRC.fsSetFillColorCommentColor},
         { type: "method", signature: "final This setFillColor(Color color, double alpha)", native: FilledShapeClass.prototype._setFillColorColor , comment: JRC.fsSetFillColorCommentColor},
         { type: "method", signature: "final This setFillColor(int color)", native: FilledShapeClass.prototype._setFillColorInt , comment: JRC.fsSetFillColorCommentInt},
@@ -133,7 +133,7 @@ export class FilledShapeClass extends ShapeClass {
             this.fillColor = null;
         } else{
             this.fillColor = color.red * 0x10000 + color.green * 0x100 + color.blue;
-            if(alpha) this.fillAlpha = alpha;
+            if(alpha != null) this.fillAlpha = alpha;
         }
         this.render();
         return this;
@@ -144,7 +144,7 @@ export class FilledShapeClass extends ShapeClass {
             this.borderColor = null;
         }else{
             this.borderColor = color.red * 0x10000 + color.green * 0x100 + color.blue;
-            if(alpha) this.borderAlpha = alpha;
+            if(alpha != null) this.borderAlpha = alpha;
         }
         this.render();
         return this;
@@ -181,7 +181,7 @@ export class FilledShapeClass extends ShapeClass {
 
     _setBorderColorIntDouble(color: number, alpha: number) {
         this.borderColor = color % 0x1000000;
-        this.borderAlpha = color;
+        this.borderAlpha = alpha;
         this.render();
         return this;
     }

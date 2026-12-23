@@ -9,7 +9,8 @@ import jQuery from 'jquery';
 import '/assets/css/settings.css';
 import { getSelectedObject, SelectItem, setSelectItems } from "../../tools/HtmlTools.ts";
 import { Treeview } from "../../tools/components/treeview/Treeview.ts";
-import { SettingsScope, SettingValue } from "./SettingsStore.ts";
+import { SettingPrecedence, SettingPrecedenceValues, SettingsScope, SettingValue } from "./SettingsStore.ts";
+import { SecureJSON } from "../../tools/SecureJSON.ts";
 
 type ClassSettings = { classId: number, className: string, settings: SettingValues };
 
@@ -29,11 +30,15 @@ export class SettingsGUI {
     $settingsMainDiv: JQuery<HTMLDivElement>; // main div for settings content
 
     settingsExplorer: Treeview<GroupOfSettingMetadata, GroupOfSettingMetadata>;
+    tabManager: TabManager;
+    schoolSettingsTab: Tab;
+    classSettingsTab: Tab;
+    userSettingsTab: Tab;
 
     constructor(private main: Main) {
         this.userSettings = main.settings.values.user || {};
-        this.ownClassSettings = main.settings.values.class;
-        this.schoolSettings = main.settings.values.school;
+        this.ownClassSettings = main.settings.values.class || {};
+        this.schoolSettings = main.settings.values.school || {};
     }
 
     async open() {
@@ -41,42 +46,59 @@ export class SettingsGUI {
 
         let dialog = new Dialog();
         dialog.initAndOpen();
+        dialog.$dialog.addClass('jo_settingsWindow');
 
         this.main.windowStateManager.registerOneTimeBackButtonListener(() => {
+            dialog.$dialog.removeClass('jo_settingsWindow');
             dialog.close();
         });
 
+        let $header = jQuery('<header class="jo_settingsHeader"></header>');
+        let $titleBlock = jQuery('<div class="jo_settingsTitleBlock"></div>');
+        $titleBlock.append(jQuery('<div class="jo_settingsTitle"></div>').text(SettingsMessages.SettingsHeading()));
+        $titleBlock.append(jQuery('<div class="jo_settingsSubtitle"></div>').text(SettingsMessages.SettingsDescription()));
+        $header.append($titleBlock);
+        $header.append(
+            jQuery('<button class="jo_settingsBackButton"></button>')
+                .text(SettingsMessages.BackToCoding())
+                .on('click', () => window.history.back())
+        );
+        dialog.addDiv($header);
 
-        dialog.heading(SettingsMessages.SettingsHeading());
-
-        let $tabDiv = jQuery('<div></div>');
-        dialog.addDiv($tabDiv);
+        let $scopeArea = jQuery('<div class="jo_settingsScopeArea"></div>');
+        $scopeArea.append(jQuery('<div class="jo_settingsSectionTitle"></div>').text(SettingsMessages.Scope()));
+        let $tabDiv = jQuery('<div class="jo_settingsScopeTabs"></div>');
+        $scopeArea.append($tabDiv);
+        dialog.addDiv($scopeArea);
 
         let $tabBody = jQuery('<div class="jo_settingsTabBody"></div>');
         dialog.addDiv($tabBody);
 
-        this.$settingsLeftMenuDiv = jQuery('<div class="jo_settingsLeftMenu"></div>');
-        $tabBody.append(this.$settingsLeftMenuDiv);
+        let $settingsSidebar = jQuery('<aside class="jo_settingsSidebar"></aside>');
+        $settingsSidebar.append(jQuery('<div class="jo_settingsSectionTitle"></div>').text(SettingsMessages.Categories()));
+        this.$settingsLeftMenuDiv = jQuery('<div class="jo_settingsLeftMenu jo_scrollable"></div>');
+        $settingsSidebar.append(this.$settingsLeftMenuDiv);
+        $tabBody.append($settingsSidebar);
 
         this.$settingsMainDiv = jQuery('<div class="jo_settingsMain jo_scrollable"></div>');
         $tabBody.append(this.$settingsMainDiv);
 
-        let tabManager = new TabManager($tabDiv[0], true);
+        this.tabManager = new TabManager($tabDiv[0], true);
 
-        let userSettingsTab = new Tab(SettingsMessages.UserSettingsTabHeading(), []);
-        userSettingsTab.onShow = () => { this.showSettingsData("user"); };
-        tabManager.addTab(userSettingsTab);
-        tabManager.setActive(userSettingsTab);
+        this.userSettingsTab = new Tab('User Settings',SettingsMessages.UserSettingsTabHeading(), []);
+        this.userSettingsTab.onShow = () => { this.showSettingsData("user"); };
+        this.tabManager.addTab(this.userSettingsTab);
+        this.tabManager.setActive(this.userSettingsTab);
 
         if (this.main.user.is_teacher && this.classSettings && this.classSettings.length > 0) {
-            let classSettingsTab = new Tab(SettingsMessages.ClassSettingsTabHeading(), []);
-            classSettingsTab.onShow = () => {
+            this.classSettingsTab = new Tab('Class Settings', SettingsMessages.ClassSettingsTabHeading(), []);
+            this.classSettingsTab.onShow = () => {
                 this.showSettingsData("class");
             };
-            tabManager.addTab(classSettingsTab);
+            this.tabManager.addTab(this.classSettingsTab);
 
             let $selectElement: JQuery<HTMLSelectElement> = jQuery('<select class="jo_settingsSelect"></select>');
-            classSettingsTab.headingDiv.append($selectElement[0]);
+            this.classSettingsTab.headingDiv.append($selectElement[0]);
 
             setSelectItems($selectElement, this.classSettings.map(cs => ({
                 value: cs.classId,
@@ -97,27 +119,22 @@ export class SettingsGUI {
         }
 
         if (this.main.user.is_schooladmin && this.schoolSettings) {
-            let schoolSettingsTab = new Tab(SettingsMessages.SchoolSettingsTabHeading(), []);
-            schoolSettingsTab.onShow = () => { this.showSettingsData("school"); };
-            tabManager.addTab(schoolSettingsTab);
+            this.schoolSettingsTab = new Tab('School Settings', SettingsMessages.SchoolSettingsTabHeading(), []);
+            this.schoolSettingsTab.onShow = () => { this.showSettingsData("school"); };
+            this.tabManager.addTab(this.schoolSettingsTab);
         }
-
-        dialog.buttons([
-            {
-                caption: SettingsMessages.CloseButton(),
-                color: 'green',
-                callback: () => { window.history.back(); }
-            }
-        ]);
 
         this.initSettingsExplorer();
     }
 
     async getSettingsFromServer() {
-        let response = <GetSettingsResponse>await ajaxAsync("/servlet/getSettings", {})
+        let response = await ajaxAsync("/servlet/getSettings", {}) as GetSettingsResponse;
         if (response.success) {
-            this.classSettings = response.classSettings;
-            this.schoolSettings = response.schoolSettings;
+            this.classSettings = response.classSettings.map(cs => ({
+                classId: cs.classId,
+                className: cs.className,
+                settings: SecureJSON.parse(cs.settings)
+            }));
         }
     }
 
@@ -127,16 +144,27 @@ export class SettingsGUI {
 
         if (!this.currentSettingsGroup) return;
 
-        if (this.currentSettingsGroup.image) {
-            let $img = jQuery(`<img class="jo_settingImage" src="${this.currentSettingsGroup.image}">`);
-            this.$settingsMainDiv.append($img);
+        let $groupHeader = jQuery('<div class="jo_settingsGroupHeader"></div>');
+        let $groupText = jQuery('<div class="jo_settingsGroupText"></div>');
+        $groupText.append(jQuery('<div class="jo_settingsGroupCaption"></div>').text(this.currentSettingsGroup.name()));
+        if (this.currentSettingsGroup.description) {
+            $groupText.append(jQuery('<div class="jo_settingsGroupDescription"></div>').text(this.currentSettingsGroup.description()));
         }
+        $groupHeader.append($groupText);
+        if (this.currentSettingsGroup.image) {
+            $groupHeader.append(jQuery(`<img class="jo_settingsGroupImage" src="${this.currentSettingsGroup.image}">`));
+        }
+        this.$settingsMainDiv.append($groupHeader);
 
+        for (let setting of this.currentSettingsGroup.settings) {
+            if (setting.settingType === 'caption') {
+                this.$settingsMainDiv.append(
+                    jQuery('<div class="jo_settingsCaption"></div>').text(setting.identifier)
+                );
+                continue;
+            }
+            if (setting.settingType !== 'setting') continue;
 
-        this.$settingsMainDiv.append(jQuery(`<div class="jo_settingsGroupCaption">${this.currentSettingsGroup.name()}</div>`));
-        if (this.currentSettingsGroup.description) this.$settingsMainDiv.append(jQuery(`<div class="jo_settingsGroupDescription">${this.currentSettingsGroup.description()}</div>`));
-
-        for (let setting of this.currentSettingsGroup.settings.filter(s => s.settingType == 'setting')) {
             let $settingDiv = jQuery(`<div class="jo_settingDiv"></div>`);
             this.$settingsMainDiv.append($settingDiv);
             this.renderSetting(setting, $settingDiv);
@@ -146,7 +174,7 @@ export class SettingsGUI {
     renderSetting(setting: SettingMetadata, $settingDiv: JQuery<HTMLElement>) {
         if (setting.image) {
             $settingDiv.append(jQuery('<div class="jo_settingClearBoth"></div>'));
-            let $img = jQuery(`<img class="jo_settingImage" src="${setting.image}">`);
+            let $img = jQuery(`<img class="jo_settingImage" src="${setting.image}"${setting.imageWidth ? ' style="width: ' + setting.imageWidth + ';"' : ''}>`);
             $settingDiv.append($img);
         }
         $settingDiv.append(jQuery(`<div class="jo_settingCaption">${setting.name()}</div>`));
@@ -154,28 +182,29 @@ export class SettingsGUI {
 
         let key = setting.key;
         let currentSettingValue = this.getCurrentSettingValues()[key];
-        let defaultSettingValue = this.getDefaultSettingValue(key);
+        let defaultSettingValue = this.getDefaultSettingValue(key, !(this.main.user.is_teacher || this.main.user.is_schooladmin));
+        let isDisabled = defaultSettingValue.isForced;
 
         switch (setting.type) {
             case 'boolean':
                 let optionCaptions: string[] = [SettingsMessages.OptionTrue(), SettingsMessages.OptionFalse()];
                 if (setting.optionTexts) optionCaptions = setting.optionTexts.map(t => t());
-                optionCaptions.push(SettingsMessages.OptionDefault() + ": " + (defaultSettingValue ? optionCaptions[0] : optionCaptions[1]));
+                optionCaptions.push(SettingsMessages.OptionDefault() + ": " + (defaultSettingValue.value ? optionCaptions[0] : optionCaptions[1]));
                 let optionValues: SettingValue[] = [true, false, undefined]
                 this.appendSelectElement($settingDiv, optionCaptions, optionValues, currentSettingValue,
                     async (selectedValue, $savingMessage) => {
                         await this.storeAndSave(setting, setting.key, selectedValue, $savingMessage);
-                    })
+                    }, isDisabled)
                 break;
             case 'string':
-                this.appendInputElement($settingDiv, <string>currentSettingValue, <string>defaultSettingValue,
+                this.appendInputElement($settingDiv, <string>currentSettingValue, <string>defaultSettingValue.value,
                     async (selectedValue, $savingMessage) => {
                         await this.storeAndSave(setting, setting.key, selectedValue, $savingMessage)
-                    })
+                    }, isDisabled)
                 break;
             case 'enumeration':
                 let optionCaptions1: string[] = setting.optionTexts.map(t => t());
-                let defaultSettingIndex = setting.optionValues.indexOf(defaultSettingValue);
+                let defaultSettingIndex = setting.optionValues.indexOf(defaultSettingValue.value);
                 if(defaultSettingIndex == -1) defaultSettingIndex =  0;
                 optionCaptions1.push(SettingsMessages.OptionDefault() + ": " + optionCaptions1[defaultSettingIndex]);
                 let optionValues1: SettingValue[] = setting.optionValues.slice();
@@ -184,12 +213,17 @@ export class SettingsGUI {
                 this.appendSelectElement($settingDiv, optionCaptions1, optionValues1, currentSettingValue,
                     async (selectedValue, $savingMessage) => {
                         await this.storeAndSave(setting, setting.key, selectedValue, $savingMessage);
-                    })
+                    }, isDisabled)
                 break;
         }
 
         if(setting.image){
             $settingDiv.append(jQuery('<div class="jo_settingClearBoth"></div>'));
+        }
+
+        if(isDisabled){
+            let $disabledMessage = jQuery(`<div class="jo_settingDisabledMessage">${SettingsMessages.SettingDisabledByHigherPrecedence()}</div>`);
+            $settingDiv.append($disabledMessage);
         }
 
     }
@@ -208,15 +242,17 @@ export class SettingsGUI {
                 userId: this.currentScope == 'user' ? this.main.user.id : undefined,
                 klasseId: this.currentScope == 'class' ? this.currentClassId : undefined,
                 schuleId: this.currentScope == 'school' ? this.main.user.schule_id : undefined,
-                settings: this.getCurrentSettingValues()
+                settings:  SecureJSON.stringify(this.getCurrentSettingValues())
             }
 
             $savingMessage.text(SettingsMessages.Saving() + '...');
             $savingMessage.css('color', 'var(--loginMessageColor)');
             $savingMessage.show();
             let response: UpdateSettingsDataResponse = await ajaxAsync('/servlet/updateSettings', request);
-            $savingMessage.text(`-> ${SettingsMessages.Saved()} ✓`);
-            $savingMessage.css('color', 'var(--loginButtonBackground)')
+            if(response.success){
+                $savingMessage.text(`-> ${SettingsMessages.Saved()} ✓`);
+                $savingMessage.css('color', 'var(--loginButtonBackground)')
+            }
         }
     }
 
@@ -237,15 +273,17 @@ export class SettingsGUI {
     }
 
     appendInputElement($parent: JQuery<HTMLElement>, currentValue: string, defaultValue: string,
-        onChangedCallback: (selectedValue: SettingValue, $savingMessage: JQuery<HTMLDivElement>) => Promise<void>
+        onChangedCallback: (selectedValue: SettingValue, $savingMessage: JQuery<HTMLDivElement>) => Promise<void>,
+        isDisabled: boolean = false
     ) {
-        let $inputElement: JQuery<HTMLInputElement> = jQuery(`<input type='text' placeholder='default: ${defaultValue}' class='jo_settingsInput'>`);
+        let disabledString = isDisabled ? " disabled" : "";
+        let $inputElement: JQuery<HTMLInputElement> = jQuery(`<input type='text' placeholder='default: ${defaultValue}' class='jo_settingsInput' ${disabledString}>`);
         if (typeof currentValue !== 'undefined') $inputElement.val(currentValue);
         let $savingMessage = this.wrapWithSavingMessageAndAppendToParent($inputElement, $parent);
         $inputElement.on('focusout', async () => {
             let value = $inputElement.val();
             if (value == '') value = undefined; // default-value!
-            await onChangedCallback(value, $savingMessage);
+            await onChangedCallback(<string>value, $savingMessage);
         })
 
         $inputElement.on('change', () => {
@@ -257,10 +295,13 @@ export class SettingsGUI {
         optionCaptions: string[],
         optionValues: SettingValue[],
         selectedValue: SettingValue,   // undefined -> defaultCaption 
-        onChangedCallback: (selectedValue: SettingValue, $savingMessage: JQuery<HTMLDivElement>) => Promise<void>
+        onChangedCallback: (selectedValue: SettingValue, $savingMessage: JQuery<HTMLDivElement>) => Promise<void>,
+        isDisabled: boolean = false
     ) {
 
-        let $selectElement: JQuery<HTMLSelectElement> = jQuery('<select class="jo_settingsSelect"></select>');
+        let disabledString = isDisabled ?  " disabled" : "";
+
+        let $selectElement: JQuery<HTMLSelectElement> = jQuery(`<select class="jo_settingsSelect"${disabledString}></select>`);
 
         let $savingMessage = this.wrapWithSavingMessageAndAppendToParent($selectElement, $parent);
 
@@ -287,18 +328,26 @@ export class SettingsGUI {
     }
 
 
-    getDefaultSettingValue(key: string) {
+    getDefaultSettingValue(key: string, userIsStudent: boolean):{value: SettingValue, isForced: boolean} {
         let value: SettingValue = undefined;
+        let settingsPrecedence: SettingPrecedence = SettingPrecedenceValues[key] || 'userClassSchoolDefault';
+
+        let isForced: boolean = false;
+
         if (this.currentScope == 'user' && this.ownClassSettings) {
             value = this.ownClassSettings[key];
+            if(typeof value != 'undefined' && settingsPrecedence === 'classSchoolUserDefault') isForced = true;
         }
         if (typeof value == 'undefined') {
             value = this.schoolSettings[key];
+            if(typeof value != 'undefined' && settingsPrecedence === 'classSchoolUserDefault') isForced = true;
         }
+
         if (typeof value == 'undefined') {
             value = this.main.settings.values.default[key];
         }
-        return value;
+
+        return { value: value, isForced: isForced && userIsStudent };
     }
 
     getCurrentSettingValues(): SettingValues {
@@ -327,14 +376,43 @@ export class SettingsGUI {
         })
 
         for (let settingsGroup of AllSettingsMetadata.filter(sg => sg.settingType === 'group')) {
+
+            if(settingsGroup.isSchooladminOnly && !this.main.user.is_schooladmin) continue; // Skip schooladmin-only groups for non-schooladmin users
+
             this.addSettingsToExplorer(settingsGroup);
         }
 
         this.settingsExplorer.nodeClickedCallback = (element: GroupOfSettingMetadata) => {
             this.currentSettingsGroup = element;
+            if(element.isSchooladminOnly){
+                this.tabManager.setActive(this.schoolSettingsTab);
+                this.classSettingsTab?.setVisible(false);
+                this.userSettingsTab.setVisible(false);
+            } else {
+                this.classSettingsTab?.setVisible(this.main.user.is_teacher);
+                this.userSettingsTab.setVisible(true);
+            }
             this.showSettingsData();
         }
 
+        let firstSettingsGroup = this.findFirstSettingsGroup(
+            AllSettingsMetadata.filter(group => !group.isSchooladminOnly || this.main.user.is_schooladmin)
+        );
+        if (firstSettingsGroup) {
+            this.settingsExplorer.selectElement(firstSettingsGroup, true);
+        }
+    }
+
+    findFirstSettingsGroup(groups: GroupOfSettingMetadata[]): GroupOfSettingMetadata | null {
+        for (let group of groups) {
+            if (group.settings.some(setting => setting.settingType !== 'group')) return group;
+            let childGroups = group.settings.filter(
+                (setting): setting is GroupOfSettingMetadata => setting.settingType === 'group'
+            );
+            let child = this.findFirstSettingsGroup(childGroups);
+            if (child != null) return child;
+        }
+        return null;
     }
 
     addSettingsToExplorer(settingsGroup: GroupOfSettingMetadata, parent: GroupOfSettingMetadata | null = null) {

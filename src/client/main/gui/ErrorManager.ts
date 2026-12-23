@@ -1,3 +1,4 @@
+import '/assets/css/errormanager.css';
 import { Workspace } from "../../workspace/Workspace.js";
 import { Main } from "../Main.js";
 import { MainBase } from "../MainBase.js";
@@ -9,22 +10,19 @@ import type * as monaco from 'monaco-editor'
 import { Range } from "../../../compiler/common/range/Range.js";
 import { Tab, TabManager } from "../../../tools/TabManager.js";
 import { ErrorManagerMessages } from "./language/GUILanguage.js";
+import { UserLibraryMessages } from "../../userlibraries/language/UserLibraryMessages.js";
 
 export class ErrorManager {
 
     oldDecorations: Map<monaco.editor.ITextModel, string[]> = new Map();
     $errorDiv: JQuery<HTMLElement>;
 
-    minimapColor: { [key: string]: string } = {};
-
     tab: Tab;
+    private errorGroupByFile = new WeakMap<GUIFile, HTMLElement>();
 
     constructor(private main: MainBase, tabManager: TabManager) {
-        this.minimapColor["error"] = "#bc1616";
-        this.minimapColor["warning"] = "#cca700";
-        this.minimapColor["info"] = "#75beff";
 
-        this.tab = new Tab(ErrorManagerMessages.errors(), ["jo_active", "jo_scrollable", "jo_editorFontSize", "jo_errorsTab"])
+        this.tab = new Tab('Errors', ErrorManagerMessages.errors(), ["jo_active", "jo_scrollable", "jo_errorsTab"])
         tabManager.addTab(this.tab);
         this.$errorDiv = jQuery(this.tab.bodyDiv);
     }
@@ -37,7 +35,13 @@ export class ErrorManager {
 
         let hasErrors = false;
 
-        for (let file of workspace.getFiles()) {
+        let files = workspace.getFiles().slice();
+        let currentFile = workspace.getCurrentlyEditedFile();
+        if (currentFile) {
+            files.sort((a, b) => Number(b == currentFile) - Number(a == currentFile));
+        }
+
+        for (let file of files) {
 
 
             let $errorList: JQuery<HTMLElement>[] = [];
@@ -49,54 +53,119 @@ export class ErrorManager {
                 .filter(e => (levelOrder[e.level] ?? 0) >= minLevelNum);
             errorCountMap.set(file, errors.filter(error => error.level == "error").length);
 
-            for (let error of errors) {
+            let selectedLevel = workspace.errorDisplayLevelByFile.get(file) ?? "error";
+            for (let error of errors.filter(error => this.isVisible(error, selectedLevel))) {
 
                 this.processError(error, file, $errorList);
 
             }
 
-            if ($errorList.length > 0 && this.$errorDiv.length > 0) {
+            if (errors.length > 0 && this.$errorDiv.length > 0) {
                 hasErrors = true;
-                let $file = jQuery('<div class="jo_error-filename">' + file.name + '&nbsp;</div>');
-                this.$errorDiv.append($file);
-                for (let $error of $errorList) {
-                    this.$errorDiv.append($error);
+                let $group = jQuery('<section class="jo_error-file"></section>');
+                this.errorGroupByFile.set(file, $group[0]);
+                let $file = jQuery('<div class="jo_error-filename"></div>');
+                $file.append(jQuery('<span class="jo_error-filenameText"></span>').text(file.name));
+                for (let level of ["error", "warning", "info"] as Error["level"][]) {
+                    let count = errors.filter(error => error.level == level).length;
+                    let label = this.getLevelLabel(level);
+                    let $button = jQuery(`<button type="button" class="jo_error-fileCount jo_error-filter-${level}"></button>`)
+                        .text(String(count))
+                        .attr("title", `${count} ${label}`)
+                        .attr("aria-label", `${count} ${label}`)
+                        .attr("aria-pressed", String(level == selectedLevel))
+                        .toggleClass("jo_selected", level == selectedLevel)
+                        .on("click", () => {
+                            workspace.errorDisplayLevelByFile.set(file, level);
+                            this.showErrors(workspace);
+                        });
+                    $file.append($button);
                 }
+                $group.append($file);
+                for (let $error of $errorList) {
+                    $group.append($error);
+                }
+                this.$errorDiv.append($group);
             }
 
         }
 
+        // user libraries: one error per library (publishing requires error-free code, so errors are caused by later
+        // changes of the compiler); a click shows the file
+        let userLibraryManager = (<Main>this.main).userLibraryManager;
+        if (userLibraryManager && this.$errorDiv.length > 0) {
+            for (let { library, file, error } of userLibraryManager.getLibrariesWithErrors()) {
+                hasErrors = true;
+                let $group = jQuery('<section class="jo_error-file"></section>');
+                let $message = jQuery('<div class="jo_error-line jo_error"></div>')
+                    .text(UserLibraryMessages.libraryCantBeCompiled(library.name, library.version, error.message));
+                $message.on("click", () => (<Main>this.main).showProgramPosition(file, error.range));
+                $group.append($message);
+                this.$errorDiv.append($group);
+            }
+        }
+
         if (!hasErrors && this.$errorDiv.length > 0) {
-            this.$errorDiv.append(jQuery(`<div class="jo_noErrorMessage">${ErrorManagerMessages.noErrorsFound()}</div>`));
+            this.$errorDiv.append(jQuery('<div class="jo_noErrorMessage"></div>').text(ErrorManagerMessages.noErrorsFound()));
         }
 
         return errorCountMap;
 
     }
 
+    moveCurrentFileToTop() {
+        let file = this.main.getCurrentWorkspace()?.getCurrentlyEditedFile();
+        let group = file ? this.errorGroupByFile.get(file) : undefined;
+        if (group) this.$errorDiv.prepend(group);
+    }
+
     processError(error: Error, f: GUIFile, $errorDivs: JQuery<HTMLElement>[]) {
 
-        let $div = jQuery('<div class="jo_error-line"></div>');
-        let $lineColumn = jQuery('<span class="jo_error-position">[<span class="jo_linecolumn">' + error.range.startLineNumber + '</span>' +
-            '/<span class="jo_linecolumn">' + error.range.startColumn + '</span>]</span>:&nbsp;');
-        let category = "";
+        let $div = jQuery(`<div class="jo_error-line jo_error-${error.level}" role="button" tabindex="0"></div>`);
+        let $lineColumn = jQuery('<span class="jo_error-position"></span>')
+            .text(`[${error.range.startLineNumber}/${error.range.startColumn}]`);
+        let category = jQuery('<span class="jo_error-severity"></span>');
         switch (error.level) {
-            case "error": category = `<span class="jo_error_category">${ErrorManagerMessages.error()}: </span>`; break;
-            case "warning": category = `<span class="jo_warning_category">${ErrorManagerMessages.warning()}: </span>`; break;
-            case "info": category = `<span class="jo_info_category">${ErrorManagerMessages.info()}: </span>`; break;
+            case "error":
+                category.addClass("jo_error_category").text(ErrorManagerMessages.error());
+                break;
+            case "warning":
+                category.addClass("jo_warning_category").text(ErrorManagerMessages.warning());
+                break;
+            case "info":
+                category.addClass("jo_info_category").text(ErrorManagerMessages.info());
+                break;
         }
-        let $message = jQuery('<div class="jo_error-text">' + category + error.message + "</div>");
+        let $message = jQuery('<div class="jo_error-text"></div>').text(error.message);
 
-        $div.append($lineColumn).append($message);
+        $div.append($lineColumn, category, $message);
 
-        let that = this;
-        $div.on("mousedown", (ev) => {
+        let selectError = () => {
             this.$errorDiv.find('.jo_error-line').removeClass('jo_active');
             $div.addClass('jo_active');
-            that.showError(f, error);
+            this.showError(f, error);
+        };
+        $div.on("click", selectError);
+        $div.on("keydown", event => {
+            if (event.key != "Enter" && event.key != " ") return;
+            event.preventDefault();
+            selectError();
         });
 
         $errorDivs.push($div);
+    }
+
+    private getLevelLabel(level: Error["level"]): string {
+        switch (level) {
+            case "error": return ErrorManagerMessages.error();
+            case "warning": return ErrorManagerMessages.warning();
+            case "info": return ErrorManagerMessages.info();
+        }
+    }
+
+    private isVisible(error: Error, minimumLevel: Error["level"]): boolean {
+        const levels: Error["level"][] = ["info", "warning", "error"];
+        return levels.indexOf(error.level) >= levels.indexOf(minimumLevel);
     }
 
     showError(f: GUIFile, error: Error) {

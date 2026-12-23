@@ -1,6 +1,7 @@
+import '/assets/css/teacherexplorer.css';
 import { Main } from "../Main.js";
-import { ClassData, UserData, Pruefung, PruefungCaptions, getUserDisplayName, GetClassesDataResponse } from "../../communication/Data.js";
-import { ajaxAsync, csrfToken } from "../../communication/AjaxHelper.js";
+import { ClassData, UserData, Pruefung, PruefungCaptions, getUserDisplayName, GetClassesDataResponse, type GetSingleUseSessionTokenResponse, type GetPruefungenForLehrkraftResponse } from "../../communication/Data.js";
+import { ajaxAsync, csrfToken, SINGLEUSETOKEN } from "../../communication/AjaxHelper.js";
 import { Workspace } from "../../workspace/Workspace.js";
 import { GUIToggleButton } from "../../../tools/components/GUIToggleButton.js";
 import jQuery from "jquery";
@@ -28,7 +29,7 @@ export class TeacherExplorer {
 
     homeButton: IconButtonComponent;
 
-
+    $buttonContainer: JQuery<HTMLElement>;
 
     constructor(private main: Main, public classData: ClassData[]) {
         this.fetchPruefungen();
@@ -57,37 +58,38 @@ export class TeacherExplorer {
         });
 
         PushClientManager.subscribe("onClassesChanged", async () => {
-            let response: GetClassesDataResponse = await ajaxAsync("/servlet/getClassesData", {wholeSchool: false})
-            this.classData = response.classDataList;  
+            let response = await ajaxAsync("/servlet/getClassesData", { wholeSchool: false }) as GetClassesDataResponse;
+            this.classData = response.classDataList;
             if (this.classPanelMode == "classes") {
                 let currentClass: ClassData = null;
                 let selectedNodes = this.classPanel.getCurrentlySelectedNodes();
-                if(selectedNodes?.length > 0){
+                if (selectedNodes?.length > 0) {
                     currentClass = selectedNodes[0].externalObject as ClassData;
                 }
                 this.renderClasses(this.classData);
-                if(currentClass != null){
+                if (currentClass != null) {
                     let newCurrentClass = this.classData.find(c => c.id == currentClass.id);
-                    if(newCurrentClass != null){
+                    if (newCurrentClass != null) {
                         this.classPanel.selectElement(newCurrentClass, false);
                         this.renderStudents(newCurrentClass.students);
                     }
                 }
-                if(this.main.currentWorkspace.owner_id != this.main.user.id){
+                if (this.main.currentWorkspace.owner_id != this.main.user.id) {
                     this.onHomeButtonClicked();
                 }
             }
         });
 
         this.homeButton = this.studentPanel.captionLineAddIconButton(
-            "img_home-dark", "right", () => {
+            "img_home", "right", () => {
                 this.onHomeButtonClicked();
             }, ProjectExplorerMessages.displayOwnWorkspaces()
         )
 
+        this.homeButton.divElement.classList.add("joe_teacherExplorerHomeButton");
         this.homeButton.setVisible(false);
 
-        
+
 
     }
 
@@ -105,10 +107,11 @@ export class TeacherExplorer {
                 buttonAddElements: false,
                 withDeleteButtons: false,
                 buttonAddFolders: false,
-                defaultIconClass: "img_user-dark",
+                defaultIconClass: "img_user",
                 flexWeight: "1",
                 minHeight: 100,
                 withFolders: false,
+                buttonFilter: true,
                 comparator: (a, b) => {
                     if (a.vidis_akronym && b.vidis_akronym) {
                         return getUserDisplayName(a) > getUserDisplayName(b) ? 1 : -1;
@@ -160,15 +163,12 @@ export class TeacherExplorer {
     initClassPanel() {
         let that = this;
 
-        let $buttonContainer = jQuery('<div class="joe_teacherExplorerClassButtons"></div>');
-        let toggleButtonClass = new GUIToggleButton(TeacherExplorerMessages.classes(), $buttonContainer, true);
-        let toggleButtonTest = new GUIToggleButton(TeacherExplorerMessages.tests(), $buttonContainer, false);
-        toggleButtonClass.linkTo(toggleButtonTest);
+        this.$buttonContainer = jQuery('<div class="joe_teacherExplorerClassButtons"></div>');
 
         this.classPanel = new Treeview(this.main.projectExplorer.accordion, {
             captionLine: {
                 enabled: true,
-                element: $buttonContainer[0]
+                element: this.$buttonContainer[0]
             },
             withSelection: true,
             selectMultiple: false,
@@ -176,21 +176,13 @@ export class TeacherExplorer {
             buttonAddElements: false,
             withDeleteButtons: false,
             buttonAddFolders: false,
-            defaultIconClass: "img_class-dark",
+            defaultIconClass: "img_class",
             flexWeight: "1",
             minHeight: 100,
             withFolders: false,
             orderBy: "comparator"
 
         })
-
-        let buttonPruefungAdministration = this.classPanel.captionLineAddIconButton("img_gear-dark", "right",
-            () => {
-                window.open(`administration_mc.html?csrfToken=${csrfToken}&menuItem=manageTests`, '_blank').focus();
-            }, TeacherExplorerMessages.createNewTest());
-
-        buttonPruefungAdministration.setVisible(false);
-
         this.classPanel.nodeClickedCallback = (classOrPruefung) => {
 
             that.main.networkManager.sendUpdatesAsync().then(() => {
@@ -208,27 +200,57 @@ export class TeacherExplorer {
             });
 
         }
+        this.initPruefungButtons();
+    }
 
-        toggleButtonTest.onChange(async (checked) => {
-            buttonPruefungAdministration.setVisible(true);
-            that.classPanelMode = checked ? "tests" : "classes";
-            that.main.networkManager.sendUpdatesAsync().then(() => {
-                if (checked) {
-                    if (that.main.workspacesOwnerId == that.main.user.id) {
-                        that.ownWorkspaces = that.main.workspaceList.slice();
-                        that.currentOwnWorkspace = that.main.currentWorkspace;
+    initPruefungButtons() {
+        if (this.main.settings.getValue("schooladmin.functionality.pruefungen") == "enabled") {
+            this.$buttonContainer.empty();
+            let toggleButtonClass = new GUIToggleButton(TeacherExplorerMessages.classes(), this.$buttonContainer, true);
+            let toggleButtonTest = new GUIToggleButton(TeacherExplorerMessages.tests(), this.$buttonContainer, false);
+            toggleButtonClass.linkTo(toggleButtonTest);
+
+
+
+            let buttonPruefungAdministration = this.classPanel.captionLineAddIconButton("img_gear", "right",
+                async () => {
+                        let response = await ajaxAsync("servlet/getSingleUseSessionToken", {}) as GetSingleUseSessionTokenResponse;
+                        if (response.success) {
+                            if(this.main.isProduction){
+
+                                let url = window.location.origin.replace("www.", ""). replace("https://", "https://teacherbackend.");
+
+                                window.open(url + "?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + (this.main.guiState.language ?? "de"));
+                            } else {
+                                window.open("http://localhost:3001?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + (this.main.guiState.language ?? "de"));
+                            }
+                        }
+
+                }, TeacherExplorerMessages.createNewTest());
+
+            buttonPruefungAdministration.setVisible(false);
+
+            toggleButtonTest.onChange(async (checked) => {
+                buttonPruefungAdministration?.setVisible(checked);
+                this.classPanelMode = checked ? "tests" : "classes";
+                this.main.networkManager.sendUpdatesAsync().then(() => {
+                    if (checked) {
+                        if (this.main.workspacesOwnerId == this.main.user.id) {
+                            this.ownWorkspaces = this.main.workspaceList.slice();
+                            this.currentOwnWorkspace = this.main.currentWorkspace;
+                        }
+                        this.renderPruefungen();
+                        let firstPruefung = this.pruefungen.find(p => ["preparing", "running"].indexOf(p.state) < 0);
+                        if (firstPruefung != null) {
+                            this.classPanel.selectElement(firstPruefung, true);
+                        }
+                    } else {
+                        this.renderClasses(this.classData);
+                        this.onHomeButtonClicked();
                     }
-                    this.renderPruefungen();
-                    let firstPruefung = this.pruefungen.find(p => ["preparing", "running"].indexOf(p.state) < 0);
-                    if (firstPruefung != null) {
-                        this.classPanel.selectElement(firstPruefung, true);
-                    }
-                } else {
-                    this.renderClasses(this.classData);
-                    this.onHomeButtonClicked();
-                }
+                })
             })
-        })
+        }
 
     }
 
@@ -269,7 +291,7 @@ export class TeacherExplorer {
         for (let i = 0; i < userDataList.length; i++) {
 
             let ud = userDataList[i];
-            this.studentPanel.addNode(false, getUserDisplayName(ud, true), "img_user-dark", ud);
+            this.studentPanel.addNode(false, getUserDisplayName(ud, true), "img_user", ud);
 
         }
 
@@ -280,12 +302,13 @@ export class TeacherExplorer {
         this.studentPanel.setCaption(TeacherExplorerMessages.students());
         this.classPanel.clear();
 
+        classDataList = classDataList.filter((cd) => cd.aktiv == true);
         classDataList.sort((a, b) => {
             return a.name.localeCompare(b.name);
         })
 
         for (let cd of classDataList) {
-            this.classPanel.addNode(false, cd.name, "img_class-dark", cd);
+            this.classPanel.addNode(false, cd.name, "img_class", cd);
         }
 
     }
@@ -310,7 +333,7 @@ export class TeacherExplorer {
         if (klasse != null) {
             node.renderCaptionAsHtml = true;
             node.caption = `<span class="joe_pruefung_name">${p.name} </span>` +
-             `<span class="joe_pruefung_klasse" style="margin: 0 4px">(${klasse.name})</span>`;
+                `<span class="joe_pruefung_klasse" style="margin: 0 4px">(${klasse.name})</span>`;
         }
 
         node.iconClass = "img_test-state-" + p.state;
@@ -319,7 +342,7 @@ export class TeacherExplorer {
 
     async fetchPruefungen() {
 
-        let response = await ajaxAsync("/servlet/getPruefungenForLehrkraft", {})
+        let response = await ajaxAsync("/servlet/getPruefungenForLehrkraft", {}) as GetPruefungenForLehrkraftResponse;
         this.pruefungen = response.pruefungen;
 
     }

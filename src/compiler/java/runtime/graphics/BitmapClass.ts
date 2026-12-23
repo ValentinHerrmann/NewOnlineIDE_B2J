@@ -29,6 +29,7 @@ export class BitmapClass extends ShapeClass {
         { type: "method", signature: "final void setColor(int x, int y, string color, double alpha)", native: BitmapClass.prototype._setColor, comment: JRC.BitmapSetColorComment },
         { type: "method", signature: "final void setColor(int x, int y, int color)", native: BitmapClass.prototype._setColor, comment: JRC.BitmapSetColorComment },
         { type: "method", signature: "final void setColor(int x, int y, string color)", native: BitmapClass.prototype._setColor, comment: JRC.BitmapSetColorComment },
+        { type: "method", signature: "final void setColor(int x, int y, Color color)", native: BitmapClass.prototype._setColorColor, comment: JRC.BitmapSetColorComment },
         { type: "method", signature: "final Color getColor(int x, int y)", native: BitmapClass.prototype._getColor, comment: JRC.BitmapGetColorComment },
         { type: "method", signature: "final int getColorAsInt(int x, int y)", native: BitmapClass.prototype._getColorAsInt, comment: JRC.BitmapGetColorComment },
         { type: "method", signature: "double getAlpha(int x, int y)", native: BitmapClass.prototype._getAlpha, comment: JRC.BitmapGetPixelAlphaComment },
@@ -166,12 +167,11 @@ export class BitmapClass extends ShapeClass {
 
     _mj$copy$Bitmap$(t: Thread, callback: CallbackFunction) {
         let copy = new BitmapClass();
-        copy._cj$_constructor_$Bitmap$int$int$double$double$double$double(t, callback, this.anzahlX, this.anzahlY, this.left, this.top, this.width, this.height,
+        copy._cj$_constructor_$Bitmap$int$int$double$double$double$double(t, undefined, this.anzahlX, this.anzahlY, this.left, this.top, this.width, this.height,
             this, true
         );
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if (callback) callback();
     }
 
@@ -252,7 +252,7 @@ export class BitmapClass extends ShapeClass {
 
     public _setColor(x: number, y: number, color: string | number, alpha?: number) {
 
-        if (x < 0 || x > this.anzahlX || y < 0 || y > this.anzahlY) {
+        if (x < 0 || x >= this.anzahlX || y < 0 || y >= this.anzahlY) {
             throw new RuntimeExceptionClass(JRC.BitmapCoordinatesOutOfBoundsException(x, y, this.anzahlX, this.anzahlY));
         }
 
@@ -268,11 +268,15 @@ export class BitmapClass extends ShapeClass {
             if (alpha == null) alpha = 1.0;
         }
 
-        if (c) {
-            this.data[i] = Math.round(alpha * 255) * 0x1000000 + ((c & 0xff) << 16) + (c & 0xff00) + ((c & 0xff0000) >> 16);
+        if (c != null) {
+            this.data[i] = this.toPixelValue(c, alpha);
 
             this.uploadData();
         }
+    }
+
+    public _setColorColor(x: number, y: number, color: ColorClass) {
+        this._setColor(x, y, color.red * 0x10000 + color.green * 0x100 + color.blue, color.alpha);
     }
 
     public _fillAll(color: string | number, alpha?: number) {
@@ -286,11 +290,18 @@ export class BitmapClass extends ShapeClass {
             c = color;
         }
 
-        if (c && alpha) {
-            this.data.fill(Math.round(alpha * 255) * 0x1000000 + ((c & 0xff) << 16) + (c & 0xff00) + ((c & 0xff0000) >> 16));
+        if (c != null && alpha != null) {
+            this.data.fill(this.toPixelValue(c, alpha));
 
             this.uploadData();
         }
+    }
+
+    private toPixelValue(color: number, alpha: number): number {
+        let a = Math.round(alpha * 255);
+        // texture uses premultiplied alpha: a color with alpha 0 would still be visible
+        if (a == 0) return 0;
+        return a * 0x1000000 + ((color & 0xff) << 16) + (color & 0xff00) + ((color & 0xff0000) >> 16);
     }
 
     public _downloadAsPngFile(filename: string) {
