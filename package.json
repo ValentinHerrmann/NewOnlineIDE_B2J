@@ -28,8 +28,8 @@
     "@types/three": "^0.167.2",
     "@types/upng-js": "^2.1.5",
     "adm-zip": "^0.6.1",
-    "jimp": "^0.22.12",
-    "jsdom": "^25.0.1",
+    "jimp": "^2.3.1",
+    "jsdom": "^31.3.0",
     "node-ssh": "^13.2.1",
     "postcss-prefix-selector": "^2.1.0",
     "spritesmith": "^3.5.1",
@@ -63,6 +63,7 @@
   "overrides": {
     "get-pixels": {
       "request": "npm:@cypress/request@^4.0.1"
-    }
+    },
+    "dompurify": "^3.5.2"
   }
 }

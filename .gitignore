@@ -21,6 +21,5 @@ dist-ssr
 /intern/
 
 upload*.cmd
-/package-lock.json
 /.playwright-mcp
 CLAUDE.local.md
