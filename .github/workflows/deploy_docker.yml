@@ -9,7 +9,8 @@ on:
 
 jobs:
   build-and-deploy:
-    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
+    # Dependabot PRs get no secrets and must not replace the :dev image.
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) && github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     environment:
       # Use 'production' for release builds, 'onlineide-dev' for staging/dev builds
@@ -22,17 +23,21 @@ jobs:
       
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Write version to VERSION file
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           last_released=$(cat VERSION 2>/dev/null | tr -d '\r\n[:space:]' || echo "v0.0.0-unknown")
           if [ -z "$last_released" ] || [ "$last_released" = "local" ]; then
             last_released="v0.0.0-unknown"
           fi
-          short_sha=$(echo ${{ github.sha }} | cut -c1-7)
-          if [ "${{ github.event_name }}" = "release" ]; then
-            release_version="${{ github.event.release.tag_name }}"
+          short_sha=$(echo "$GITHUB_SHA" | cut -c1-7)
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            release_version="$RELEASE_TAG"
           else
             release_version="${last_released}-${short_sha}"
           fi
@@ -43,19 +48,19 @@ jobs:
           npm version "$clean_version" --no-git-tag-version --allow-same-version
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version-file: '.node-version'
 
       - name: Install and Build Frontend
         run: |
           bash scripts/install_and_build.sh
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to registry
-        uses: docker/login-action@v2
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ vars.DOCKER_REGISTRY || 'ghcr.io' }}
           username: ${{ github.actor }}
@@ -63,20 +68,21 @@ jobs:
 
       - name: Compute image tags
         id: image_tags
+        env:
+          REGISTRY: ${{ vars.DOCKER_REGISTRY }}
+          IMAGE_NAME: ${{ vars.DOCKER_IMAGE }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -e
-          REGISTRY="${{ vars.DOCKER_REGISTRY }}"
           REGISTRY="${REGISTRY:-ghcr.io}"
-          IMAGE_NAME="${{ vars.DOCKER_IMAGE }}"
-          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           if [ -z "$IMAGE_NAME" ]; then
-            REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+            REPO_LOWER=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
             IMAGE_NAME="${REPO_LOWER#*/}"
           fi
           BASE_IMAGE="$REGISTRY/$OWNER/$IMAGE_NAME"
-          SHA_TAG="$BASE_IMAGE:${{ github.sha }}"
-          if [ "${{ github.event_name }}" = "release" ]; then
-            RELEASE_TAG="${{ github.event.release.tag_name }}"
+          SHA_TAG="$BASE_IMAGE:$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
             DEPLOY_TAG="$BASE_IMAGE:$RELEASE_TAG"
             LATEST_TAG="$BASE_IMAGE:latest"
             echo "deploy_tag=$DEPLOY_TAG" >> $GITHUB_OUTPUT
@@ -89,11 +95,13 @@ jobs:
           echo "sha_tag=$SHA_TAG" >> $GITHUB_OUTPUT
 
       - name: Build and push Docker image
+        env:
+          SHA_TAG: ${{ steps.image_tags.outputs.sha_tag }}
+          EXTRA_TAGS: ${{ steps.image_tags.outputs.extra_tags }}
         run: |
           set -e
-          SHA_TAG="${{ steps.image_tags.outputs.sha_tag }}"
           BUILD_ARGS="-t $SHA_TAG"
-          for TAG in ${{ steps.image_tags.outputs.extra_tags }}; do
+          for TAG in $EXTRA_TAGS; do
             BUILD_ARGS="$BUILD_ARGS -t $TAG"
           done
           
@@ -101,7 +109,7 @@ jobs:
           DOCKER_BUILDKIT=1 docker build --pull --no-cache $BUILD_ARGS .
           
           docker push "$SHA_TAG"
-          for TAG in ${{ steps.image_tags.outputs.extra_tags }}; do
+          for TAG in $EXTRA_TAGS; do
             docker push "$TAG"
           done
 
