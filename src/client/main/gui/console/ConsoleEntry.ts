@@ -149,7 +149,7 @@ export class ConsoleEntry {
         } else {
 
             if(this.identifier != null){
-                let $identifier = jQuery('<span class="jo_ceIdentifier">' + this.identifier + "&nbsp;</span>");
+                let $identifier = jQuery('<span class="jo_ceIdentifier"></span>').text(this.identifier + "\u00a0");
                 if(this.color != null){
                     $identifier.css('color', this.color);
                 }

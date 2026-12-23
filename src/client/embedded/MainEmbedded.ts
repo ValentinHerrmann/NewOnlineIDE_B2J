@@ -749,7 +749,7 @@ export class MainEmbedded implements MainBase {
                             const title = activeTab.headingDiv.textContent ?? '';
                             $popOverlay = jQuery('<div class="jo_output-popout-overlay"></div>');
                             const $popContent = jQuery('<div class="jo_output-popout-content joeCssFence"></div>');
-                            const $title = jQuery(`<span>${title}</span>`);
+                            const $title = jQuery('<span></span>').text(title);
                             const $close = jQuery('<button class="jo_output-popout-close" title="Schließen">✕</button>');
                             const $popHeader = jQuery('<div class="jo_output-popout-header"></div>');
                             $popHeader.append($title);

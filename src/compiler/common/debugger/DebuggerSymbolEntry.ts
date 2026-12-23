@@ -375,7 +375,7 @@ export class DebuggerSymbolEntry {
 
         let elementtype = (<BaseArrayType><any>this.type).getElementType()
         this.setCaption(": " + elementtype.toString() + "[" + a.length + "] ",
-            ValueRenderer.quickArrayOutput(a, DebuggerSymbolEntry.quickArrayOutputMaxLength, this.oldValue, "jo_debugger_pulse"),
+            ValueRenderer.quickArrayOutput(a, DebuggerSymbolEntry.quickArrayOutputMaxLength, this.oldValue, "jo_debugger_pulse", true),
             "jo_debugger_value", false, true);
 
         if (a.length < 10000) {

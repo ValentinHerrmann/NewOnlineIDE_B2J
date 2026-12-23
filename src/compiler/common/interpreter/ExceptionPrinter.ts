@@ -61,16 +61,17 @@ export class ExceptionPrinter {
             }
             if (!ste.range) continue;
             let stacktraceDiv = DOM.makeDiv(outerDiv, 'jo_exceptionPrinter_stacktrace');
-            let location;
+            let method: string;
             if(ste.methodIdentifierWithClass.endsWith("."+JavaCompilerStringConstants.mainMethodIdentifier)){
-                stacktraceDiv.innerHTML = `in main program (<span class="jo_stacktraceLink">File ${ste.file.name} ${ste.range.startLineNumber}:${ste.range.startColumn}</span>)`;
+                method = "in main program";
             }else if(ste.methodIdentifierWithClass.startsWith("$MainClass")){
-                stacktraceDiv.innerHTML = `in ${ste.methodIdentifierWithClass.split(".")[1]} (<span class="jo_stacktraceLink">File ${ste.file.name} ${ste.range.startLineNumber}:${ste.range.startColumn}</span>)`;
+                method = `in ${ste.methodIdentifierWithClass.split(".")[1]}`;
             }else{
-                stacktraceDiv.innerHTML = `at ${ste.methodIdentifierWithClass} (<span class="jo_stacktraceLink">File ${ste.file.name} ${ste.range.startLineNumber}:${ste.range.startColumn}</span>)`;
+                method = `at ${ste.methodIdentifierWithClass}`;
             }
 
-            let linkSpan = stacktraceDiv.getElementsByClassName("jo_stacktraceLink")[0];
+            let linkSpan = this.makeLinkSpan(ste.file, ste.range);
+            stacktraceDiv.append(method + " (", linkSpan, ")");
             linkSpan.addEventListener("click", () => {
                 main?.showProgramPosition(ste.file, ste.range);
             })
@@ -78,6 +79,14 @@ export class ExceptionPrinter {
         }
 
         return outerDiv;
+    }
+
+    /** Builds the link with textContent, as the name of a file may contain html (e.g. if it comes from an imported workspace) */
+    private static makeLinkSpan(file: CompilerFile, range: IRange): HTMLSpanElement {
+        let linkSpan = document.createElement('span');
+        linkSpan.className = "jo_stacktraceLink";
+        linkSpan.textContent = `File ${file.name} ${range.startLineNumber}:${range.startColumn}`;
+        return linkSpan;
     }
 
     static getHTMLWithLinksForMessage(message: string, range: IRange|undefined, file: CompilerFile, main: IMain): HTMLDivElement {
@@ -88,9 +97,8 @@ export class ExceptionPrinter {
 
         if(range){
             let stacktraceDiv = DOM.makeDiv(outerDiv, 'jo_exceptionPrinter_stacktrace');
-            stacktraceDiv.innerHTML = `at <span class="jo_stacktraceLink">File ${file.name} ${range.startLineNumber}:${range.startColumn}</span>`;
-    
-            let linkSpan = stacktraceDiv.getElementsByClassName("jo_stacktraceLink")[0];
+            let linkSpan = this.makeLinkSpan(file, range);
+            stacktraceDiv.append("at ", linkSpan);
             linkSpan.addEventListener("click", () => {
                 main.showProgramPosition(file, range);
             })
