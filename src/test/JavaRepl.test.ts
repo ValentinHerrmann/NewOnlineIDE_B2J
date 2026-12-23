@@ -249,6 +249,14 @@ describe("java console in paused program", () => {
         expect(t.printManager.output).toBe("7\n");
     });
 
+    test("watch expressions of the debugger don't replace the value of a statement", async () => {
+        const t = new ConsoleTest();
+        await t.compile(program);
+        t.runUntilBreakpoint(6);
+        t.interpreter.updateDebugger = () => { t.repl.executeSynchronously("p"); };
+        expect((await t.execute("local"))?.value).toBe(3);
+    });
+
     test("statement while the paused thread sleeps", async () => {
         const t = new ConsoleTest();
         await t.compile("int a = 5;\nThread.sleep(100);\nprintln(a);");

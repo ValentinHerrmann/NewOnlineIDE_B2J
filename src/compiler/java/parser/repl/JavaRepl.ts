@@ -245,8 +245,12 @@ export class JavaRepl extends Repl {
         let maxStepsPerSecond = thread.maxStepsPerSecond;
         thread.maxStepsPerSecond = withMaxSpeed ? undefined : interpreter.stepsPerSecondGoal;
 
+        let returnValue: ReplReturnValue;
+
         await new Promise<void>(resolve => {
             interpreter.scheduler.callbackAfterReplProgramFinished = () => {
+                // read it before the debugger is updated: watch expressions are console statements, too
+                returnValue = thread.replReturnValue;
                 thread.maxStepsPerSecond = maxStepsPerSecond;
                 interpreter.endReplStatement(previousState);
                 resolve();
@@ -257,7 +261,6 @@ export class JavaRepl extends Repl {
         this.#rememberStackSize(programAndModule);
         interpreter.updateDebugger();
 
-        let returnValue = thread.replReturnValue;
         if (returnValue) returnValue.errors = programAndModule.module.errors;
         return returnValue;
     }
