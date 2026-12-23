@@ -1,45 +1,27 @@
 # This Fork
 
-This Fork of Online-IDE focuses only on the embedded version. It's API is extended
+This fork of Online-IDE focuses only on the embedded version. Its API is extended
 to provide notifications when files are selected, created, deleted or renamed and
 allows more simplifications of the user interface.
 
-## Deployment
-This repo provides multiple deployment options for developers:
+## Development
 
-- Build: install dependencies and produce the static bundle:
+Node 24 is needed (see `.node-version`).
 
 ```bash
 npm ci
-npm run build
+npm run build-embedded   # writes dist/ with online-ide-embedded.js, online-ide-embedded.css and assets/
+npx vitest run           # tests
 ```
 
-This creates the `dist/` folder with the compiled app and required assets (for example `dist/assets`, `dist/lib`, `dist/online-ide-embedded.js`, `dist/online-ide-embedded.css`).
+`package-lock.json` is committed in this fork, but ignored upstream. After merging upstream, keep the fork's
+`.gitignore` and `embedded.html`, run `npm install` and commit the changed lockfile.
 
-- Static hosting: publish the contents of `dist/` to a web server or CDN. A helper script is available at `scripts/deploy_via_ssh.sh` for SSH-based deploys.
+## Deployment
 
-- Docker: build and run a container using the provided `Dockerfile` (helper: `scripts/build_docker.sh`) and publish with `scripts/publish_image.sh` if needed.
-
-Notes:
-- The Embedded-IDE is a static web app and can be served from any static host. The full Online-IDE variant requires a server backend — see the `documentation/` folder for server deployment details.
-
-**GitHub Actions**
-
-This repository includes a CI/Deploy workflow at [.github/workflows/deploy.yml](.github/workflows/deploy.yml) that automates build and deployment.
-
-- Triggers: `push` to `main`, `release` publish, `workflow_dispatch` (manual) and PR synchronizations.
-- Jobs:
-    - `build`: installs Node, runs `scripts/install_and_build.sh` and uploads the produced `dist/` artifact.
-    - `build-and-publish`: downloads `dist/`, builds a Docker image (uses `scripts/build_docker.sh`) and pushes it to GitHub Container Registry. The repository variable `IMAGE_NAME` is used to control image naming.
-    - `deploy`: runs `scripts/deploy_via_ssh.sh` on a remote host and uses secrets to connect and deploy the container.
-
-Key repo variables and secrets used by the workflow:
-
-- `vars.IMAGE_NAME` (optional) — override the default image name/tag.
-- `secrets.SSH_HOST`, `secrets.SSH_USER`, `secrets.SSH_PRIVATE_KEY` — SSH target for the `deploy` job.
-- `secrets.REMOTE_PORT`, `secrets.CONTAINER_NAME` — optional deployment parameters.
-
-To run the workflow manually, open the Actions tab in GitHub, select **CI Deploy**, and choose **Run workflow**.
+The result is a static web app. Blockly2Java loads `online-ide-embedded.js` and `online-ide-embedded.css` from another
+origin, so the host has to send `Access-Control-Allow-Origin`. The workflows, branches and Docker images are described
+in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ---
 
