@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest';
 import { ValueRenderer } from '../compiler/common/debugger/ValueRenderer';
 import { ExceptionPrinter } from '../compiler/common/interpreter/ExceptionPrinter';
+import { DebuggerSymbolEntry } from '../compiler/common/debugger/DebuggerSymbolEntry';
+import { PrintManager } from '../client/main/gui/PrintManager';
+import jQuery from 'jquery';
 import { CompilerFile } from '../compiler/common/module/CompilerFile';
 
 const markup = '<img src=x onerror=alert(1)>';
@@ -21,4 +24,27 @@ test('Stacktrace: names of files are escaped', () => {
     const div = ExceptionPrinter.getHTMLWithLinksForMessage("message", range, file, undefined);
     expect(div.querySelector('img')).toBeNull();
     expect(div.querySelector('.jo_stacktraceLink').textContent).toBe(`File ${markup}.java 1:2`);
+});
+
+test('Debugger: types and values are shown as they are', () => {
+    const treeViewNode = { caption: "" };
+    const entry = Object.assign(Object.create(DebuggerSymbolEntry.prototype), { identifier: "x", isLocalVariable: true, treeViewNode });
+    for (const value of [markup, '"&lt;&amp;"']) {
+        entry.setCaption(": Box<String>", value, "css");
+        const div = document.createElement('div');
+        div.innerHTML = treeViewNode.caption;
+        expect(div.textContent).toBe("x: Box<String>" + value);
+    }
+});
+
+test('Output: html and entities are shown as they are', () => {
+    const $outputDiv = jQuery('<div></div>');
+    const printManager = Object.assign(Object.create(PrintManager.prototype), {
+        $outputDiv, $lines: [], maxLines: 2000, newLines: 0, main: { getInterpreter: () => ({ inputManager: {} }) }
+    });
+    printManager.clear();
+    printManager.printIntern(markup + " &lt;&amp;", true, undefined);
+    printManager.flush();
+    expect($outputDiv.find('img').length).toBe(0);
+    expect($outputDiv.text().replaceAll("\u200b", "")).toBe(markup + " &lt;&amp;");
 });

@@ -96,10 +96,8 @@ export class DebuggerSymbolEntry {
         setChangedValue?: (newValue: string) => string | undefined
     ) {
 
-        if (!valueIsClean) {
-            value = value.replaceAll("<", "&lt;")
-            value = value.replaceAll(">", "&gt;")
-        }
+        delimiter = ValueRenderer.escapeHtml(delimiter);    // may contain types like Box<T>
+        if (!valueIsClean) value = ValueRenderer.escapeHtml(value);
 
         let cssClass = this.isLocalVariable ? "jo_debugger_localVariableIdentifier" : "jo_debugger_fieldIdentifier";
 

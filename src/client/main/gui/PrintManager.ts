@@ -129,7 +129,7 @@ export class PrintManager extends IPrintManager {
                 if (pc.text.length > 0) this.beginOfLineState = false;
             }
 
-            pc.text = pc.text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+            pc.text = pc.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
             if (pc.color == null) pc.color = "var(--defaultOutputColor)";
 

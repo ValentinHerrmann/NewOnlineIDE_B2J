@@ -7,6 +7,10 @@ type ArrayOutputData = {
 
 export class ValueRenderer {
 
+    static escapeHtml(text: string): string {
+        return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    }
+
     /**
      * @param asHtml true: the result is used as html, so the values are escaped and values which differ
      * from oldArray get css class pulseClass. false: the result is plain text.
@@ -35,7 +39,7 @@ export class ValueRenderer {
                 let text = ValueRenderer.renderValue(element, maxLength - data.text.length - 3);
                 if (asHtml) {
                     let textChanged = oldElement && text != ValueRenderer.renderValue(oldElement, maxLength - data.text.length - 3);
-                    text = text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+                    text = ValueRenderer.escapeHtml(text);
                     if (textChanged) {
                         text = `<span class="${pulseClass}">${text}</span>`;
                     }
