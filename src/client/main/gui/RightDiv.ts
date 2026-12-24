@@ -11,6 +11,9 @@ import { IconButtonComponent } from '../../../tools/components/IconButtonCompone
 import '/assets/css/wholewindow.css';
 import { transferElements } from '../../../tools/HtmlTools.js';
 import { MainEmbedded } from '../../embedded/MainEmbedded.js';
+import { MemoryTab } from '../../../compiler/assembly/debugger/MemoryTab.js';
+import { OutlineTab } from './OutlineTab.js';
+import type { ProgrammingLanguage } from '../../../compiler/common/programminglanguage/ProgrammingLanguage.js';
 
 
 export class RightDiv {
@@ -25,6 +28,8 @@ export class RightDiv {
 
     outputTab: Tab;
     classDiagramTab: Tab;
+    memoryTab: Tab;
+    outlineTab: OutlineTab;
 
     rightDivElement: HTMLElement;
     originalControlsContainer: HTMLElement;
@@ -36,7 +41,8 @@ export class RightDiv {
 
     rightdiv_width: string = "100%";
 
-    constructor(private main: MainBase, private mainElement: HTMLElement, private withClassDiagram: boolean) {
+    constructor(private main: MainBase, private mainElement: HTMLElement, 
+        private withClassDiagram: boolean, private withOutline: boolean = false) {
         if (main.isEmbedded()) {
             this.findElementsEmbedded();
         } else {
@@ -73,7 +79,9 @@ export class RightDiv {
             (<MainEmbedded>this.main).embeddedFullpageController.primaryButton.setVisible(false);
             }
             this.wholeWindowElement = DOM.makeDiv(document.body, 'jo_wholeWindow');
-            
+            // in embedded version wholeWindowElement is outside of the IDE's root element, so it needs the theme, too:
+            this.main.getThemeManager()?.addThemedElement(this.wholeWindowElement);
+
             transferElements(this.rightDivElement, this.wholeWindowElement);
             transferElements(this.originalControlsContainer, this.newControlsContainer);
             
@@ -86,6 +94,7 @@ export class RightDiv {
             transferElements(this.wholeWindowElement, this.rightDivElement);
             transferElements(this.newControlsContainer, this.originalControlsContainer);
 
+            this.main.getThemeManager()?.removeThemedElement(this.wholeWindowElement);
             this.wholeWindowElement.remove();
 
             jQuery('.jo_graphics').trigger('sizeChanged');
@@ -123,7 +132,10 @@ export class RightDiv {
         this.newControlsContainer = DOM.makeDiv(undefined, 'jo_control-container');
         this.tabManager.insertIntoRightDiv(this.newControlsContainer);
 
-        this.tabManager.addTab(this.outputTab = new Tab(RightDivMessages.output(), ['jo_run']));
+        this.tabManager.addTab(this.outputTab = new Tab('Output',RightDivMessages.output(), ['jo_run']));
+        // focusable (by click and by Interpreter when a program starts, not by tab key): keys pressed for a running
+        // program must not go into the editor
+        this.outputTab.bodyDiv.tabIndex = -1;
         DOM.makeDiv(this.outputTab.bodyDiv, 'jo_run-programend').textContent = RightDivMessages.programEnd();
 
         let $inputDiv = jQuery(`
@@ -153,7 +165,7 @@ export class RightDiv {
         this.outputTab.bodyDiv.appendChild($runInnerDiv[0]);
 
         if (this.withClassDiagram) {
-            this.tabManager.addTab(this.classDiagramTab = new Tab(RightDivMessages.classDiagram(), ['jo_classdiagram']));
+            this.tabManager.addTab(this.classDiagramTab = new Tab('Class Diagram',RightDivMessages.classDiagram(), ['jo_classdiagram']));
             this.classDiagramTab.bodyDiv.appendChild(jQuery(`<img src="${ballTriangleSVG}" class="jo_classdiagram-spinner">`)[0]);
             this.classDiagramTab.onShow = () => {
                 this.main.drawClassDiagrams(false);
@@ -164,16 +176,22 @@ export class RightDiv {
             }, 100);
         }
 
+        if (this.withOutline) {
+            this.tabManager.addTab(this.outlineTab = new OutlineTab(this.main));
+        }
+
         this.outputTab.show();
 
         this.wholeWindowButton = new IconButtonComponent(this.tabManager.tabheadingRightDiv,
-            ['img_whole-window-dark', 'img_whole-window-back-dark'], (event, state) => {
+            ['img_whole-window', 'img_whole-window-back'], (event, state) => {
                 this.onWholeWindowButtonClicked(state);
             },
             [RightDivMessages.wholeWindow(), RightDivMessages.backToNormalSize()],
             true, "append"
         )
 
+        this.memoryTab = new MemoryTab(this.main);
+        this.tabManager.addTab(this.memoryTab);
     }
 
     isClassDiagramActive(): boolean {
@@ -181,6 +199,20 @@ export class RightDiv {
             return this.classDiagramTab.isActive();
         }
         return false;
+    }
+
+    setClassDiagramTabVisible(visible: boolean) {
+        if (this.classDiagramTab) {
+            this.classDiagramTab.setVisible(visible);
+        }
+    }
+
+    /**
+     * The class diagram tab is only shown for languages with class diagrams (see
+     * ProgrammingLanguage.getClassDiagramProvider).
+     */
+    adaptClassDiagramToLanguage(language: ProgrammingLanguage) {
+        this.setClassDiagramTabVisible(language.getClassDiagramProvider(this.main) != null);
     }
 
 

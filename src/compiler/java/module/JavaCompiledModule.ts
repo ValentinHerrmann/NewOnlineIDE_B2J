@@ -17,15 +17,18 @@ import { LexerOutput } from "../lexer/Lexer.ts";
 import { TokenList } from "../lexer/Token";
 import { Quickfix } from "../monacoproviders/quickfix/Quickfix.ts";
 import { ASTBlockNode, ASTClassDefinitionNode, ASTGlobalNode } from "../parser/AST";
+import type { JavaThread } from "../runtime/JavaThread.ts";
 import { JavaArrayType } from "../types/JavaArrayType.ts";
 import { JavaClass } from "../types/JavaClass.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
+import { JavaPackage } from "../types/JavaPackage.ts";
 import { JavaType } from "../types/JavaType";
 import { NonPrimitiveType } from "../types/NonPrimitiveType";
 import { StaticNonPrimitiveType } from "../types/StaticNonPrimitiveType.ts";
 import { JavaBaseModule } from "./JavaBaseModule";
 import { JavaModuleManager } from "./JavaModuleManager";
 import { TypePosition } from "./TypePosition.ts";
+import type { CompilerUserLibrary } from "../../common/module/CompilerUserLibrary";
 import * as monaco from 'monaco-editor'
 
 
@@ -59,6 +62,22 @@ export class JavaCompiledModule extends JavaBaseModule {
 
     inlayHints: monaco.languages.InlayHint[] = [];
 
+    hasDependencyInjectionAnnotations: boolean = false;
+
+    /** types imported by single type imports (import a.b.X;), see TypeNameResolver */
+    importedTypes: Map<string, NonPrimitiveType> = new Map<string, NonPrimitiveType>();
+
+    /** types imported on demand (import a.b.*;) */
+    importedTypesOnDemand: Map<string, NonPrimitiveType> = new Map<string, NonPrimitiveType>();
+
+    /** set if this module is a file of a user library (hidden module, see TypeNameResolver) */
+    userLibrary?: CompilerUserLibrary;
+
+    /** package declared in the file (package a.b;) */
+    packageName?: string;
+
+    imports: string[][] = [];
+
     constructor(file: CompilerFile, public moduleManager?: JavaModuleManager) {
         super(file, false);
     }
@@ -71,8 +90,8 @@ export class JavaCompiledModule extends JavaBaseModule {
             this.getCodeFragmentsForType(mainClassType, fragments);
         }
 
-        for(let type of this.types){
-            if(type instanceof NonPrimitiveType) this.getCodeFragmentsForType(type, fragments);
+        for (let type of this.types) {
+            if (type instanceof NonPrimitiveType) this.getCodeFragmentsForType(type, fragments);
         }
 
         return fragments;
@@ -116,7 +135,8 @@ export class JavaCompiledModule extends JavaBaseModule {
     addTypePosition(position: Position, type: JavaType) {
 
 
-        if (type instanceof NonPrimitiveType || type instanceof StaticNonPrimitiveType || type instanceof JavaArrayType) {
+        if (type instanceof NonPrimitiveType || type instanceof StaticNonPrimitiveType 
+            || type instanceof JavaArrayType || type instanceof JavaPackage) {
             let list = this.typePositions[position.lineNumber];
             if (list == null) {
                 list = [];
@@ -129,21 +149,10 @@ export class JavaCompiledModule extends JavaBaseModule {
         }
     }
 
-    getTypeAtPosition(line: number, column: number): NonPrimitiveType | StaticNonPrimitiveType | JavaArrayType | undefined {
+    getTypeAtPosition(line: number, column: number): NonPrimitiveType | StaticNonPrimitiveType | JavaArrayType | JavaPackage | undefined {
 
         return this.typePositions[line]?.find(tp => tp.position.column == column)?.type;
 
-    }
-
-
-    setBreakpoint(line: number) {
-        let steps = this.findSteps(line);
-        steps.forEach(step => step.setBreakpoint());
-    }
-
-    clearBreakpoint(line: number) {
-        let steps = this.findSteps(line);
-        steps.forEach(step => step.clearBreakpoint());
     }
 
     findSteps(line: number): Step[] {
@@ -163,7 +172,7 @@ export class JavaCompiledModule extends JavaBaseModule {
                     if (step) return [step];
                 }
 
-                // A instance initializer may have been copied to several constructors, so if
+                // An instance initializer may have been copied to several constructors, so if
                 // breakpoint in instance initializer is set there may be several steps to
                 // consider setting a breakpoint in.
                 let steps: Step[] = [];
@@ -183,6 +192,15 @@ export class JavaCompiledModule extends JavaBaseModule {
 
     }
 
+    clearAllBreakpoints() {
+        for (let program of this.programsToCompileToFunctions) {
+            for (let step of program.stepsSingle) {
+                step.clearBreakpoint(step.range?.startLineNumber!);
+            }
+        }
+
+    }
+
     resetBeforeCompilation() {
         this.tokens = undefined;
         this.ast = undefined;
@@ -196,6 +214,10 @@ export class JavaCompiledModule extends JavaBaseModule {
         this.methodDeclarationRanges = [];
         this.quickfixes = [];
         this.inlayHints = [];
+        this.importedTypes.clear();
+        this.importedTypesOnDemand.clear();
+        this.imports = [];
+        this.packageName = undefined;
     }
 
     hasMainProgram(): boolean {
@@ -204,21 +226,24 @@ export class JavaCompiledModule extends JavaBaseModule {
     }
 
     getClassWithStartableMainMethod(): JavaClass | undefined {
-        if(this.mainClass){
+        // main programs of user libraries are ignored in workspaces which use them
+        if (this.userLibrary) return undefined;
+
+        if (this.mainClass) {
             let mainMethod = this.mainClass.methods.find(m => m.identifier == JavaCompilerStringConstants.mainMethodIdentifier)
 
             if (mainMethod) {
                 let statements = mainMethod.statement as ASTBlockNode;
-                if(statements.statements.length > 1) return this.mainClass.resolvedType;
+                if (statements.statements.length > 0) return this.mainClass.resolvedType;
             }
 
         }
 
-        if(!this.ast) return undefined;
+        if (!this.ast) return undefined;
 
-        for(let innerType of this.ast.innerTypes){
-            if(innerType.kind != TokenType.keywordClass || innerType.isMainClass || !innerType.resolvedType) continue;
-            if(innerType.resolvedType.getMainMethod()) return innerType.resolvedType;
+        for (let innerType of this.ast.innerTypes) {
+            if (innerType.kind != TokenType.keywordClass || innerType.isMainClass || !innerType.resolvedType) continue;
+            if (innerType.resolvedType.getMainMethod()) return innerType.resolvedType;
         }
 
         return undefined;
@@ -226,7 +251,7 @@ export class JavaCompiledModule extends JavaBaseModule {
 
     startMainProgram(thread: Thread, setOneTimeBreakpointAtFirstVisibleLine: boolean): boolean {
         let startableMainClass = this.getClassWithStartableMainMethod();
-        if(!startableMainClass) return false;
+        if (!startableMainClass) return false;
         let mainRuntimeClass: Klass = startableMainClass.runtimeClass;
         if (!mainRuntimeClass) return false;
 
@@ -234,20 +259,22 @@ export class JavaCompiledModule extends JavaBaseModule {
 
         if (!mainMethod) return false;
 
-        let methodStub = mainRuntimeClass[mainMethod.getInternalNameWithGenericParameterIdentifiers("java")];
-        if (!methodStub) return false;
+        let args = mainMethod.parameters.map(() => []);      // String[] args
+        let methodName = mainMethod.getRuntimeName("java");
+        if (mainMethod.isStatic) {
+            // public static void main(String[] args)
+            if (!mainRuntimeClass[methodName]) return false;
+            mainRuntimeClass[methodName](thread, ...args);
+        } else {
+            // statements outside of classes
+            let mainObject = (<JavaThread>thread).mainObject(startableMainClass.pathAndIdentifierAsDotSeparatedString);
+            if (!mainObject[methodName]) return false;
+            mainObject[methodName](thread, undefined, ...args);
+        }
 
-        let THIS = mainRuntimeClass;
-
-        methodStub.call(THIS, thread, thread.s);
-        if(setOneTimeBreakpointAtFirstVisibleLine){
-            let programState = thread.programStack[thread.programStack.length - 1];
-            if(programState){
-                let firstVisibleStep = programState.currentStepList.find(s => s.range.startLineNumber >= 0);
-                if(firstVisibleStep){
-                    firstVisibleStep.setBreakpoint(true);
-                }
-            }
+        if (setOneTimeBreakpointAtFirstVisibleLine) {
+            let firstVisibleStep = thread.currentFrame?.steps.find(s => s.range.startLineNumber >= 0);
+            firstVisibleStep?.setBreakpoint(firstVisibleStep.range.startLineNumber, true);
         }
 
         return true;
@@ -318,11 +345,11 @@ export class JavaCompiledModule extends JavaBaseModule {
 
     }
 
-    addInlayHint(kind: monaco.languages.InlayHintKind, positionOrRange: monaco.IPosition|monaco.IRange, label: string, 
+    addInlayHint(kind: monaco.languages.InlayHintKind, positionOrRange: monaco.IPosition | monaco.IRange, label: string,
         paddingLeft: boolean, paddingRight: boolean, tooltip: string
-    ){
+    ) {
         let position1: monaco.IPosition = <any>positionOrRange;
-        if(positionOrRange["startLineNumber"]){
+        if (positionOrRange["startLineNumber"]) {
             position1 = {
                 lineNumber: (<monaco.IRange>positionOrRange).startLineNumber,
                 column: (<monaco.IRange>positionOrRange).startColumn

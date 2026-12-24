@@ -45,14 +45,52 @@ export class Editor {
         }
     }
 
-    currentlyEditedModuleIsJava(): boolean {
-        let name = this.main.getCurrentWorkspace()?.getCurrentlyEditedFile().name;
-        return FileTypeManager.filenameToFileType(name).file_type == 0;
+
+    #inactiveFileZoneId: string | undefined;
+
+    /**
+     * Shows an info bar above the first line if the edited file belongs to another programming language
+     * than the workspace (such files are neither compiled nor executed, see FileTypeManager.isInactiveFile).
+     */
+    updateInactiveFileNotice() {
+        if (!this.editor) return;
+
+        let file = <GUIFile | undefined>this.main.getCurrentWorkspace()?.getCurrentlyEditedFile();
+        let language = this.main.getCurrentProgrammingLanguage();
+        let message = file && !file.isFolder && FileTypeManager.isInactiveFile(file.name, language)
+            ? FileTypeManager.inactiveFileMessage(file.name, language) : undefined;
+
+        this.editor.changeViewZones(accessor => {
+            if (this.#inactiveFileZoneId !== undefined) {
+                accessor.removeZone(this.#inactiveFileZoneId);
+                this.#inactiveFileZoneId = undefined;
+            }
+            if (!message) return;
+
+            let div = document.createElement("div");
+            div.classList.add("jo_inactiveFileNotice");
+            div.textContent = "\u24D8 " + message;
+            this.#inactiveFileZoneId = accessor.addZone({
+                afterLineNumber: 0,
+                heightInPx: 24,
+                domNode: div,
+                suppressMouseDown: true
+            });
+        });
     }
 
+    #lastLine: number = -1;
     initGUI($element: JQuery<HTMLElement>) {
 
+        this.manageKeyboardEvents($element);
+
         let settings = this.main.getSettings();
+
+        // With fixedOverflowWidgets Monaco renders the editor's context menu into a shadow root
+        // that is appended to this container element, i.e. outside of .monaco-editor. Monaco
+        // defines the theme colors (--vscode-menu-background, ...) only on .monaco-editor and
+        // .monaco-component, so without this class the context menu is fully transparent.
+        $element[0].classList.add("monaco-component");
 
         this.editor = monaco.editor.create($element[0], {
             // value: [
@@ -136,7 +174,7 @@ export class Editor {
                 vertical: 'auto',
                 horizontal: 'auto'
             },
-            theme: "myCustomThemeDark",
+            // no theme option here: it would set the page-global Monaco theme, which is managed by ThemeManager
             wrappingIndent: "same",
             // automaticLayout: true
 
@@ -159,9 +197,11 @@ export class Editor {
         this.createContextKeys();
 
         this.editor.onDidChangeModelContent((e: monaco.editor.IModelContentChangedEvent) => {
-            const state = this.main.getInterpreter().scheduler.state;
+            const state = this.main.getInterpreter().state;
             if (![SchedulerState.stopped, SchedulerState.error, SchedulerState.not_initialized].includes(state)) {
-                this.main.getActionManager().trigger("interpreter.stop");
+                if (this.main.getSettings().getValue("editor.stopRunningProgramOnWhenEditingSourcecode") == "yes") {
+                    this.main.getActionManager().trigger("interpreter.stop");
+                }
             }
             this.main.getCompiler().triggerCompile()
         })
@@ -226,13 +266,17 @@ export class Editor {
 
             that.onEvaluateSelectedText(event);
 
-            that.onShowSignatureHelp(event);
-
+            if (event.position.lineNumber == this.#lastLine) {
+                that.onShowSignatureHelp(event);
+            }
+            this.#lastLine = event.position.lineNumber;
         });
 
 
         // We need this to set our model after user uses Strg+click on identifier
         this.editor.onDidChangeModel((event) => {
+
+            this.updateInactiveFileNotice();
 
             if (this.main.getCurrentWorkspace() == null) return;
 
@@ -261,10 +305,40 @@ export class Editor {
 
         JavaAddEditorShortcuts.addActions(this.editor, this.main);
 
+        // Ctrl + E: open the outline and jump into its filter input (navigate from symbol to symbol by keyboard)
+        this.editor.addAction({
+            id: 'Focus outline filter',
+            label: 'Gliederung durchsuchen',
+            keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyE],
+            run: () => {
+                this.main.getRightDiv()?.outlineTab?.openFilter(true);
+                return undefined;
+            }
+        });
+
 
         // console.log(this.editor.getSupportedActions().map(a => a.id));
 
         return this.editor;
+    }
+
+    manageKeyboardEvents(element: JQuery<HTMLElement>) {
+
+        if (!this.main.isEmbedded()) {
+
+
+            let f = (event: JQuery.KeyDownEvent | JQuery.KeyUpEvent | JQuery.KeyPressEvent) => {
+                if (this.main.getInterpreter()?.state == SchedulerState.running && this.main.getSettings().getValue("editor.stopRunningProgramOnWhenEditingSourcecode") == "no") {
+                    event.stopPropagation();
+                }
+            }
+
+            element.on('keydown', f)
+                .on('keyup', f)
+                .on('keypress', f);
+
+        }
+
     }
 
 
@@ -280,7 +354,7 @@ export class Editor {
             module = <JavaCompiledModule>this.main.getCurrentWorkspace()?.getModuleForMonacoModel(model);
         }
 
-        if (!module) return;
+        if (!module || !module.methodCallPositions) return;
 
         let mcps = module.methodCallPositions[event.position.lineNumber];
         if (!mcps) return;
@@ -366,19 +440,30 @@ export class Editor {
         this.lastPosition = historyEntry;
     }
 
+    /**
+     * We need to track zoom level, see
+     * https://github.com/microsoft/monaco-editor/issues/196
+     */
+    zoom: number = 1;
     setFontSize(fontSizePx: number) {
 
         let editorfs = this.editor.getOptions().get(monaco.editor.EditorOption.fontSize);
 
+        let oldFontSize = fontSizePx;
         if (this.main instanceof Main) {
+            oldFontSize = this.main.viewModeController.getChosenViewMode().fontSize;
             this.main.viewModeController.saveFontSize(fontSizePx);
         }
 
         if (fontSizePx != editorfs) {
+            // this.editor.updateOptions({ fontSize: fontSizePx }); calls setFontSize again via onDidChangeConfiguration, so we need to check if the font size really changed to avoid infinite loop
             this.editor.updateOptions({
-                fontSize: fontSizePx
+                fontSize: fontSizePx / this.zoom
             });
-
+        } else {
+            if (this.main instanceof Main) {
+                this.zoom *= fontSizePx / oldFontSize;
+            }
         }
 
         let bottomDiv = this.main.getBottomDiv();
@@ -391,7 +476,7 @@ export class Editor {
                 height: (fontSizePx * 1.1 + 4) + "px",
                 "line-height": (fontSizePx * 1.1 + 4) + "px"
             })
-            bottomDiv.console.editor.layout();
+            bottomDiv.console.centerEditorVertically();
         }
 
         jQuery('.jo_editorFontSize').css('font-size', fontSizePx + "px");
@@ -413,16 +498,16 @@ export class Editor {
             that.cw = null;
         }
 
-        if (that.main.getInterpreter().scheduler.state == SchedulerState.paused) {
+        if (that.main.getInterpreter()?.state == SchedulerState.paused) {
 
             let model = that.editor.getModel();
             let text = model.getValueInRange(that.editor.getSelection());
-            if (text != null && text.length > 0) {
-                let repl = this.main.getRepl();
+            let repl = this.main.getRepl();
+            if (text != null && text.length > 0 && repl) {
                 let result = await repl.executeAsync(text, true);
                 if (typeof result != "undefined") {
 
-                    monaco.editor.colorize(text + ": " + result.text, 'myJava', { tabSize: 3 }).then((text) => {
+                    monaco.editor.colorize(text + ": " + result.text, repl.monacoLanguageId, { tabSize: 3 }).then((text) => {
                         if (text.endsWith("<br/>")) text = text.substr(0, text.length - 5);
                         that.cw = {
                             getId: function () {

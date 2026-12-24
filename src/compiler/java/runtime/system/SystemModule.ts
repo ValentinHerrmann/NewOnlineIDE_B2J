@@ -81,6 +81,7 @@ import { URLEncoder as URLEncoderClass } from "../network/URLEncoderClass.ts";
 import { WebSocketClass } from "../network/WebSocketClass.ts";
 import { WebSocketClientClass } from "../network/WebSocketClientClass.ts";
 import { AssertionsClass } from "../unittests/AssertionsClass.ts";
+import { VisualDebuggerClass } from "./javalang/VisualDebuggerClass.ts";
 import { ConsoleClass } from "./additional/ConsoleClass.ts";
 import { FilesClass } from "./additional/FilesClass.ts";
 import { GamepadClass } from "./additional/GamepadClass.ts";
@@ -106,6 +107,7 @@ import { IteratorInterface } from "./collections/IteratorInterface.ts";
 import { LinkedListClass } from "./collections/LinkedListClass.ts";
 import { ListInterface } from "./collections/ListInterface.ts";
 import { MapInterface } from "./collections/MapInterface.ts";
+import { PriorityQueueClass } from "./collections/PriorityQueueClass.ts";
 import { QueueInterface } from "./collections/QueueInterface.ts";
 import { SetInterface } from "./collections/SetInterface.ts";
 import { StackClass } from "./collections/StackClass.ts";
@@ -122,7 +124,10 @@ import { EnumClass } from "./javalang/EnumClass.ts";
 import { ExceptionClass } from "./javalang/ExceptionClass.ts";
 import { IllegalMonitorStateExceptionClass } from "./javalang/IllegalMonitorSateExceptionClass.ts";
 import { IndexOutOfBoundsExceptionClass } from "./javalang/IndexOutOfBoundsExceptionClass.ts";
+import { StringIndexOutOfBoundsExceptionClass } from "./javalang/StringIndexOutOfBoundsExceptionClass.ts";
+import { StringMethods } from "./javalang/StringMethods.ts";
 import { LocalDateTimeClass } from "./javalang/LocalDateTimeClass.ts";
+import { DateTimeFormatterClass } from "./javalang/DateTimeFormatterClass.ts";
 import { MathClass } from "./javalang/MathClass.ts";
 import { MethodOfDestroyedGOExceptionClass } from "./javalang/MethodOfDestroyedGOExceptionClass.ts";
 import { NullPointerExceptionClass } from "./javalang/NullPointerExceptionClass.ts";
@@ -135,6 +140,7 @@ import { RuntimeExceptionClass } from "./javalang/RuntimeException.ts";
 import { SemaphoreClass } from "./javalang/SemaphoreClass.ts";
 import { PrintStreamClass, SystemClass } from "./javalang/SystemClass.ts";
 import { ThreadClass, ThreadStateClass as ThreadStateEnum } from "./javalang/ThreadClass.ts";
+import { StackOverflowErrorClass } from "./javalang/StackOverflowErrorClass.ts";
 import { ThrowableClass } from "./javalang/ThrowableClass.ts";
 import { BooleanPrimitiveType } from "./primitiveTypes/BooleanPrimitiveType";
 import { BytePrimitiveType } from "./primitiveTypes/BytePrimitiveType";
@@ -155,6 +161,7 @@ import { IntegerClass } from "./primitiveTypes/wrappers/IntegerClass";
 import { LongClass } from "./primitiveTypes/wrappers/LongClass.ts";
 import { NumberClass } from "./primitiveTypes/wrappers/NumberClass";
 import { ShortClass } from "./primitiveTypes/wrappers/ShortClass.ts";
+import { ByteClass } from "./primitiveTypes/wrappers/ByteClass.ts";
 import { Sprite3dClass } from "../graphics/3d/FastSprite/Sprite3dClass.ts";
 import { ClassClass } from "./ClassClass.ts";
 import { Icosahedron3dClass } from "../graphics/3d/Icosahedron3dClass.ts";
@@ -163,7 +170,37 @@ import { StreamInterface } from "./collections/StreamInterface.ts";
 import { SystemStreamClass } from "./collections/SystemStreamClass.ts";
 import { PredicateInterface } from "./functional/PredicateInterface.ts";
 import { IllegalArgumentExceptionClass } from "./javalang/IllegalArgumentException.ts";
+import { IllegalFormatExceptionClass } from "./javalang/IllegalFormatExceptionClass.ts";
+import { NumberFormatExceptionClass } from "./javalang/NumberFormatExceptionClass.ts";
+import { StringFormatHelper } from "./javalang/StringFormatHelper.ts";
 import { IllegalStateExceptionClass } from "./javalang/IllegalStateException.ts";
+import { RecordClass } from "./javalang/RecordClass.ts";
+import { MatchExceptionClass } from "./javalang/MatchExceptionClass.ts";
+import { ObjectsClass } from "./javalang/ObjectsClass.ts";
+import { BaseWorldClass } from "../graphics/BaseWorldClass.ts";
+import { Line3Class } from "../graphics/3d/Line3Class.ts";
+import { Object3dBatchClass } from "../graphics/3d/Object3dBatchClass.ts";
+import { BatchedObject3dClass } from "../graphics/3d/BatchedObject3dClass.ts";
+import { ArraysClass } from "./collections/ArraysClass.ts";
+import { MqttHandlerInterface } from "../network/mqtt/MqttHandler.ts";
+import { MqttClientClass } from "../network/mqtt/MqttClientClass.ts";
+import { CloneableInterface } from "./javalang/CloneableInterface.ts";
+import { CloneNotSupportedExceptionClass } from "./javalang/CloneNotSupportedExceptionClass.ts";
+import { NoSuchElementExceptionClass } from "./javalang/NoSuchElementException.ts";
+import { ConcurrentModificationExceptionClass } from "./javalang/ConcurrentModificationException.ts";
+import { UnsupportedOperationExceptionClass } from "./javalang/UnsupportedOperationException.ts";
+import { ArrayStoreExceptionClass } from "./javalang/ArrayStoreException.ts";
+import { ExecutableInterface } from "./javalang/ExecutableInterface.ts";
+import { ErrorClass } from "./javalang/ErrorClass.ts";
+import { ArrayIndexOutOfBoundsExceptionClass } from "./javalang/ArrayIndexOutOfBoundsExceptionClass.ts";
+import { NegativeArraySizeExceptionClass } from "./javalang/NegativeArraySizeExceptionClass.ts";
+import { SupplierInterface, BiFunctionInterface, UnaryOperatorInterface, BinaryOperatorInterface, BiPredicateInterface, IntFunctionInterface, ToIntFunctionInterface, ToDoubleFunctionInterface, IntPredicateInterface, IntUnaryOperatorInterface, IntBinaryOperatorInterface, IntConsumerInterface } from "./functional/MoreFunctionalInterfaces.ts";
+import { IntStreamClass } from "./collections/IntStreamClass.ts";
+import { StringBuilderClass, StringBufferClass } from "./javalang/StringBuilderClass.ts";
+import { ImmutableListClass, ImmutableMapClass, ImmutableSetClass } from "./collections/ImmutableCollections.ts";
+import { MapEntryInterface } from "./collections/MapInterface.ts";
+import { TreeMapClass } from "./collections/TreeMapClass.ts";
+import { ArrayDequeClass } from "./collections/ArrayDequeClass.ts";
 
 export class SystemModule extends JavaLibraryModule {
 
@@ -187,37 +224,56 @@ export class SystemModule extends JavaLibraryModule {
 
         ColorClass._initPredefinedColors();
 
+        // String.format/formatted delegate to StringFormatHelper; injected here to avoid an import cycle
+        // ObjectClassStringClass -> Formatter -> exception classes -> ObjectClassStringClass
+        StringClass.formatImplementation = StringFormatHelper.format;
+        StringClass.methods = StringMethods;
+        StringMethods.createIntStream = (values: number[]) => new IntStreamClass(values);
+        ListInterface.ofImplementation = ImmutableListClass.of;
+        SetInterface.ofImplementation = ImmutableSetClass.of;
+        SetInterface.copyOfImplementation = ImmutableSetClass.copyOf;
+        MapInterface.ofImplementation = ImmutableMapClass.of;
+
         this.classesInterfacesEnums.push(
             ComparableInterface, ComparatorInterface,
 
             ClassClass,
             ObjectClass, StringClass, EnumClass,                  // These two MUST come first!
+            RecordClass,
+
+            CloneableInterface,
 
             //additional system classes
-            KeyClass, LocalDateTimeClass, DayOfWeekEnum, PositionClass, BigIntegerClass,
+            KeyClass, DateTimeFormatterClass, LocalDateTimeClass, DayOfWeekEnum, PositionClass, BigIntegerClass,
             ConsoleClass, Vector2Class, MathToolsClass, PrintStreamClass, SystemClass,
             GamepadClass, KeyListenerInterface, SystemToolsClass, InputClass, SoundClass, FilesClass,
 
             // Functional
             ConsumerInterface, BiConsumerInterface, FunctionInterface, PredicateInterface,
+            SupplierInterface, BiFunctionInterface, UnaryOperatorInterface, BinaryOperatorInterface, BiPredicateInterface,
+            IntFunctionInterface, ToIntFunctionInterface, ToDoubleFunctionInterface, IntPredicateInterface, IntUnaryOperatorInterface,
+            IntBinaryOperatorInterface, IntConsumerInterface,
 
-            NumberClass, IntegerClass, LongClass, FloatClass, DoubleClass, ShortClass, BooleanClass, CharacterClass,  // boxed primitive types
+            NumberClass, IntegerClass, LongClass, FloatClass, DoubleClass, ShortClass, ByteClass, BooleanClass, CharacterClass,  // boxed primitive types
 
-            OptionalClass,
+            OptionalClass, StringBuilderClass, StringBufferClass, ObjectsClass,
 
             MathClass, RandomClass, DecimalFormatClass,
-            ThrowableClass, ExceptionClass, RuntimeExceptionClass, IllegalArgumentExceptionClass, ArithmeticExceptionClass, NullPointerExceptionClass,
-            ClassCastExceptionClass, IndexOutOfBoundsExceptionClass, IllegalMonitorStateExceptionClass,
-            EmptyStackExceptionClass, IllegalStateExceptionClass,
+            ThrowableClass, ErrorClass, StackOverflowErrorClass, ExceptionClass, RuntimeExceptionClass, IllegalArgumentExceptionClass, IllegalFormatExceptionClass, NumberFormatExceptionClass, ArithmeticExceptionClass, NullPointerExceptionClass,
+            ClassCastExceptionClass, IndexOutOfBoundsExceptionClass, StringIndexOutOfBoundsExceptionClass, IllegalMonitorStateExceptionClass,
+            EmptyStackExceptionClass, IllegalStateExceptionClass, MatchExceptionClass,
+            CloneNotSupportedExceptionClass, NoSuchElementExceptionClass, ConcurrentModificationExceptionClass, UnsupportedOperationExceptionClass, ArrayStoreExceptionClass,
+            ArrayIndexOutOfBoundsExceptionClass, NegativeArraySizeExceptionClass,
 
             // Collections
             IteratorInterface, IterableInterface, CollectionInterface, ListInterface, ArrayListClass, CopyOnWriteArrayListClass,
 
             CollectionsClass,
-            QueueInterface, DequeInterface, LinkedListClass,
-            SetInterface, MapInterface, HashMapClass, HashSetClass,
+            QueueInterface, DequeInterface, LinkedListClass, PriorityQueueClass,
+            SetInterface, MapInterface, MapEntryInterface, HashMapClass, HashSetClass, TreeMapClass, ArrayDequeClass,
             VectorClass, StackClass,
-            StreamInterface, SystemStreamClass,
+            StreamInterface, SystemStreamClass, IntStreamClass,
+            ArraysClass,
 
             // Thread
             RunnableInterface, ThreadClass, ThreadStateEnum, SemaphoreClass,
@@ -226,7 +282,11 @@ export class SystemModule extends JavaLibraryModule {
             TimerClass,
 
             // Assertions
+            ExecutableInterface,
             AssertionsClass,
+
+            // visual debugger (VisualDebugger.configure)
+            VisualDebuggerClass,
 
             // HttpClient
             HttpHeaderClass,
@@ -241,7 +301,8 @@ export class SystemModule extends JavaLibraryModule {
             // Graphics
             ColorClass, DirectionEnum, AlignmentEnum,
             MouseListenerInterface,
-            WorldClass, ActorClass, ShapeClass, FilledShapeClass, RectangleClass,
+            Vector3Class, Line3Class,
+            BaseWorldClass, WorldClass, ActorClass, ShapeClass, FilledShapeClass, RectangleClass,
             CollisionPairClass, GroupClass,
             ScaleModeEnum, RepeatTypeEnum, SpriteLibraryEnum, TileImageClass, SpriteClass, // Sprite
             CircleClass, EllipseClass, ArcClass, SectorClass,
@@ -250,13 +311,13 @@ export class SystemModule extends JavaLibraryModule {
             MethodOfDestroyedGOExceptionClass,
 
             // Graphics 3D
-            Vector3Class, Material3dClass, BasicMaterial3dClass, LambertMaterial3dClass, PhongMaterial3dClass, PhysicallyBasedMaterial3dClass,
+            Material3dClass, BasicMaterial3dClass, LambertMaterial3dClass, PhongMaterial3dClass, PhysicallyBasedMaterial3dClass,
             World3dClass, Object3dClass, Group3dClass, Mesh3dClass, Box3dClass, Sphere3dClass, Icosahedron3dClass,
             Light3dClass, PointLight3dClass, DirectionalLight3dClass, AmbientLight3dClass,
             Matrix4Class, TextureEnum, Cone3dClass, Cylinder3dClass,
             Circle3dClass, Plane3dClass, Ring3dClass, Torus3dClass,
             Camera3dClass, PerspectiveCamera3dClass, OrthographicCamera3dClass, ArrayCamera3dClass,
-            Sprite3dClass,
+            Sprite3dClass, Object3dBatchClass, BatchedObject3dClass,
 
             // Processing
             PAppletClass,
@@ -279,9 +340,93 @@ export class SystemModule extends JavaLibraryModule {
             // Robot
             RobotClass, RobotWorldClass,
 
+            // MQTT
+            MqttHandlerInterface,
+            MqttClientClass,
+
         );
 
+        this.setPackages();
 
+    }
+
+    /**
+     * Packages of the system classes (robot and mqtt classes declare theirs in their declarations). Classes of the
+     * real Java library get their real package.
+     */
+    private setPackages() {
+        this.setPackage("java.lang",
+            ObjectClass, StringClass, ClassClass, EnumClass, RecordClass, MatchExceptionClass, MathClass, SystemClass, ThreadClass, ThreadStateEnum,
+            RunnableInterface, IterableInterface, ComparableInterface, CloneableInterface,
+            NumberClass, IntegerClass, LongClass, FloatClass, DoubleClass, ShortClass, ByteClass, BooleanClass, CharacterClass,
+            ThrowableClass, ExceptionClass, RuntimeExceptionClass, StackOverflowErrorClass, ArithmeticExceptionClass,
+            ClassCastExceptionClass, CloneNotSupportedExceptionClass, IllegalArgumentExceptionClass,
+            IllegalMonitorStateExceptionClass, IllegalStateExceptionClass, IndexOutOfBoundsExceptionClass,
+            StringIndexOutOfBoundsExceptionClass, NullPointerExceptionClass, NumberFormatExceptionClass, UnsupportedOperationExceptionClass,
+            ArrayStoreExceptionClass, ErrorClass, ArrayIndexOutOfBoundsExceptionClass, NegativeArraySizeExceptionClass,
+            StringBuilderClass, StringBufferClass
+        );
+        this.setPackage("java.io", PrintStreamClass);
+        this.setPackage("java.util",
+            CollectionInterface, ListInterface, ArrayListClass, LinkedListClass, VectorClass, StackClass, QueueInterface,
+            DequeInterface, PriorityQueueClass, SetInterface, HashSetClass, MapInterface, MapEntryInterface, HashMapClass, IteratorInterface,
+            TreeMapClass, ArrayDequeClass,
+            CollectionsClass, ArraysClass, ComparatorInterface, OptionalClass, RandomClass, NoSuchElementExceptionClass, ObjectsClass,
+            ConcurrentModificationExceptionClass, EmptyStackExceptionClass, IllegalFormatExceptionClass
+        );
+        this.setPackage("java.util.concurrent", CopyOnWriteArrayListClass, SemaphoreClass);
+        this.setPackage("java.util.function", ConsumerInterface, BiConsumerInterface, FunctionInterface, PredicateInterface,
+            SupplierInterface, BiFunctionInterface, UnaryOperatorInterface, BinaryOperatorInterface, BiPredicateInterface,
+            IntFunctionInterface, ToIntFunctionInterface, ToDoubleFunctionInterface, IntPredicateInterface, IntUnaryOperatorInterface,
+            IntBinaryOperatorInterface, IntConsumerInterface);
+        this.setPackage("java.util.stream", StreamInterface, SystemStreamClass, IntStreamClass);
+        this.setPackage("java.math", BigIntegerClass);
+        this.setPackage("java.text", DecimalFormatClass);
+        this.setPackage("java.time", LocalDateTimeClass, DayOfWeekEnum);
+        this.setPackage("java.time.format", DateTimeFormatterClass);
+        this.setPackage("java.net", URLEncoderClass);
+        this.setPackage("java.net.http", HttpClientClass, HttpRequestClass, HttpResponseClass, HttpHeaderClass);
+        this.setPackage("org.junit.jupiter.api", AssertionsClass);
+        this.setPackage("org.junit.jupiter.api.function", ExecutableInterface);
+        this.setPackage("system",
+            ConsoleClass, FilesClass, GamepadClass, InputClass, KeyClass, KeyListenerInterface, MathToolsClass,
+            SoundClass, SystemToolsClass, TimerClass, Vector2Class, VisualDebuggerClass
+        );
+        this.setPackage("network", WebSocketClass, WebSocketClientClass, JsonParserClass, JsonElementClass);
+        this.setPackage("graphics2d",
+            ColorClass, DirectionEnum, AlignmentEnum, MouseListenerInterface, PositionClass,
+            BaseWorldClass, WorldClass, ActorClass, ShapeClass, FilledShapeClass, RectangleClass,
+            CollisionPairClass, GroupClass,
+            ScaleModeEnum, RepeatTypeEnum, SpriteLibraryEnum, TileImageClass, SpriteClass,
+            CircleClass, EllipseClass, ArcClass, SectorClass,
+            PolygonClass, TriangleClass, LineClass, BitmapClass, TextClass, RoundedRectangleClass,
+            TurtleClass, MethodOfDestroyedGOExceptionClass
+        );
+        this.setPackage("graphics3d",
+            Vector3Class, Line3Class,
+            Material3dClass, BasicMaterial3dClass, LambertMaterial3dClass, PhongMaterial3dClass, PhysicallyBasedMaterial3dClass,
+            World3dClass, Object3dClass, Group3dClass, Mesh3dClass, Box3dClass, Sphere3dClass, Icosahedron3dClass,
+            Light3dClass, PointLight3dClass, DirectionalLight3dClass, AmbientLight3dClass,
+            Matrix4Class, TextureEnum, Cone3dClass, Cylinder3dClass,
+            Circle3dClass, Plane3dClass, Ring3dClass, Torus3dClass,
+            Camera3dClass, PerspectiveCamera3dClass, OrthographicCamera3dClass, ArrayCamera3dClass,
+            Sprite3dClass, Object3dBatchClass, BatchedObject3dClass
+        );
+        this.setPackage("processing.core", PAppletClass);
+        this.setPackage("kara", JavaKaraWorldClass, JavaKaraClass);
+        this.setPackage("hamster", JavaHamsterWorldClass, JavaHamsterClass);
+        this.setPackage("gui",
+            ChangeListenerInterface, GuiComponentClass, GuiTextComponentClass, ButtonClass, CheckboxClass,
+            RadioButtonClass, TextFieldClass
+        );
+    }
+
+    /**
+     * All system packages are in the global namespace (backward compatibility: before packages were introduced,
+     * all system classes were usable by their simple names).
+     */
+    getStandardImports(): string[][] {
+        return this.importAllPackages();
     }
 
     getMainProgram(): Program | undefined {
@@ -295,4 +440,5 @@ export class SystemModule extends JavaLibraryModule {
     getCodeFragments(): CodeFragment[] {
         return [];
     }
+
 }

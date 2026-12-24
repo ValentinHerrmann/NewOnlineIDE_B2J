@@ -1,7 +1,6 @@
 import * as PIXI from 'pixi.js';
 import { Interpreter } from './Interpreter';
 import { PixiSpritesheetData } from '../../../client/spritemanager/PixiSpritesheetData';
-import type { WorldClass } from '../../java/runtime/graphics/WorldClass';
 
 export interface GraphicSystem {
     getIdentifier(): string;
@@ -59,7 +58,9 @@ export class GraphicsManager {
                 resource: this.pngImageData,
                 width: this.pixiSpritesheetData.meta.size.w,
                 height: this.pixiSpritesheetData.meta.size.h,
-                alphaMode: "no-premultiply-alpha"
+                alphaMode: "no-premultiply-alpha",
+                minFilter: "nearest",
+                magFilter: "nearest"
             }))
 
             this.pixiUserSpritesheet = new PIXI.Spritesheet(textureNew, this.pixiSpritesheetData);

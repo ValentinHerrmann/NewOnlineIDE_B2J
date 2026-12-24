@@ -1,50 +1,60 @@
 import jQuery from "jquery";
+import * as monaco from 'monaco-editor';
+import * as PIXI from 'pixi.js';
+// side effect imports: keep the order in which the modules are evaluated (the debugger views are created by DebuggerFactory)
+import "../../compiler/assembly/debugger/AssemblyLanguageDebugger.js";
+import "../../compiler/python/debugger/PythonDebugger.js";
 import { BreakpointManager } from "../../compiler/common/BreakpointManager.js";
 import { Compiler } from "../../compiler/common/Compiler.js";
 import { Debugger } from "../../compiler/common/debugger/Debugger.js";
+import { Disassembler } from "../../compiler/common/disassembler/Disassembler.js";
+import { TestRunner } from "../../compiler/common/testrunner/TestRunner.js";
 import { Executable } from "../../compiler/common/Executable.js";
 import { ActionManager } from "../../compiler/common/interpreter/ActionManager.js";
+import { ExceptionMarker } from "../../compiler/common/interpreter/ExceptionMarker.js";
 import { GraphicsManager } from "../../compiler/common/interpreter/GraphicsManager.js";
 import { Interpreter } from "../../compiler/common/interpreter/Interpreter.js";
 import { KeyboardManager } from "../../compiler/common/interpreter/KeyboardManager.js";
-import { Language } from "../../compiler/common/Language.js";
+import { CompilerFile } from "../../compiler/common/module/CompilerFile.js";
 import { CompilerWorkspace } from "../../compiler/common/module/CompilerWorkspace.js";
 import { EditorOpenerProvider } from "../../compiler/common/monacoproviders/EditorOpenerProvider.js";
 import { ErrorMarker } from "../../compiler/common/monacoproviders/ErrorMarker.js";
 import { ProgramPointerManager } from "../../compiler/common/monacoproviders/ProgramPointerManager.js";
+import { ProgrammingLanguage } from "../../compiler/common/programminglanguage/ProgrammingLanguage.js";
+import { ProgrammingLanguageManager } from "../../compiler/common/programminglanguage/ProgrammingLanguageManager.js";
+import { IPosition } from "../../compiler/common/range/Position.js";
 import { IRange, Range } from "../../compiler/common/range/Range.js";
-import { JavaLanguage } from "../../compiler/java/JavaLanguage.js";
-import { JavaRepl } from "../../compiler/java/parser/repl/JavaRepl.js";
+import { Repl } from "../../compiler/common/repl/Repl.js";
+import "../../compiler/java/debugger/JavaDebugger.js";
+import { createDebugger } from "../main/gui/DebuggerFactory.js";
+import type { DebuggerTabs } from "../../compiler/common/debugger/visual/DebuggerTabs.js";
+import { base64ToBytes } from "../../tools/Base64.js";
+import { Slider } from "../../tools/components/Slider.js";
 import { downloadFile, findGetParameter, makeTabs, openContextMenu } from "../../tools/HtmlTools.js";
+import { Tab } from "../../tools/TabManager.js";
 import { BottomDiv } from "../main/gui/BottomDiv.js";
 import { Editor } from "../main/gui/Editor.js";
 import { FileManager } from "../main/gui/FileManager.js";
-import { FileTypeManager } from "../../compiler/common/module/FileTypeManager.js";
 import { InputManager } from "../main/gui/InputManager.js";
 import { PrintManager } from "../main/gui/PrintManager.js";
 import { ProgramControlButtons } from "../main/gui/ProgramControlButtons.js";
 import { RightDiv } from "../main/gui/RightDiv.js";
+import { ThemeManager, type ThemeName } from "../main/gui/ThemeManager.js";
+import { LoginMessages } from "../main/language/MainLanguage.js";
 import { MainBase } from "../main/MainBase.js";
+import { Settings } from "../settings/Settings.js";
+import { SettingValues } from "../settings/SettingsMetadata.js";
 import { SpritesheetData } from "../spritemanager/SpritesheetData.js";
 import { GUIFile } from "../workspace/File.js";
 import { Workspace } from "../workspace/Workspace.js";
 import { ExportedWorkspace, WorkspaceExporter } from "../workspace/WorkspaceImporterExporter.js";
 import { EmbeddedFileExplorer } from "./EmbeddedFileExplorer.js";
-import { EmbeddedIndexedDB } from "./EmbeddedIndexedDB.js";
-import { Slider } from "../../tools/components/Slider.js";
-import { JOScript } from "./EmbeddedStarter.js";
-import { CompilerFile } from "../../compiler/common/module/CompilerFile.js";
-import { Disassembler } from "../../compiler/common/disassembler/Disassembler.js";
-import { ExceptionMarker } from "../../compiler/common/interpreter/ExceptionMarker.js";
-import { IPosition } from "../../compiler/common/range/Position.js";
-import { JUnitTestrunner } from "../../compiler/common/testrunner/JUnitTestrunner.js";
-import * as monaco from 'monaco-editor'
-import { OnlineIDEAccessImpl } from "./EmbeddedInterface.js";
-import { Tab } from "../../tools/TabManager.js";
-import { base64ToBytes } from "../../tools/Base64.js";
-import { Settings } from "../settings/Settings.js";
 import { EmbeddedFullpageController } from "./EmbeddedFullpageController.js";
-import { SettingValues } from "../settings/SettingsMetadata.js";
+import { EmbeddedIndexedDB } from "./EmbeddedIndexedDB.js";
+import { OnlineIDEAccessImpl, type OnRunExitListener } from "./EmbeddedInterface.js";
+import { JOScript } from "./EmbeddedStarter.js";
+import { SecureJSON } from "../../tools/SecureJSON.js";
+import type { IThrowable } from "../../compiler/common/interpreter/ThrowableType.js";
 import { SchedulerState } from "../../compiler/common/interpreter/SchedulerState.js";
 
 /**
@@ -58,6 +68,8 @@ type JavaOnlineConfig = {
     withErrorList?: boolean,
     withBottomPanel?: boolean,
     withClassDiagram?: boolean,
+    /** shows the tab with the outline (classes, methods, ...) of the workspace's files in the right panel. Default: false */
+    withOutline?: boolean,
     speed?: number | "max",
     id?: string,
     hideStartPanel?: boolean,
@@ -66,13 +78,25 @@ type JavaOnlineConfig = {
     jsonFilename?: string,
     spritesheetURL?: string,
     enableFileAccess?: boolean,
+    enableRunExitStatusAccess?: boolean,
     settings?: SettingValues,
     workspaceURLParameterName?: string,
     cacheUserEdits?: boolean,
     hideResetButton?: boolean,
     hideUnitTests?: boolean,
     hideWorkspaceFilesMng?: boolean,
-    simplifyDebugger?: boolean
+    simplifyDebugger?: boolean,
+
+    programmingLanguage?: string,
+
+    /**
+     * 'auto' follows the dark mode setting of the operating system/browser when the IDE starts.
+     * Default: 'dark'.
+     * As all Monaco editors on a page share one theme, the first embedded IDE on the page
+     * determines the theme of all code editors.
+     */
+    theme?: ThemeName | "auto",
+
 }
 
 export class MainEmbedded implements MainBase {
@@ -84,12 +108,14 @@ export class MainEmbedded implements MainBase {
     currentWorkspace: Workspace;
     actionManager: ActionManager;
 
-    language: Language;
+    language: ProgrammingLanguage;
 
     interpreter: Interpreter;
     $runDiv: JQuery<HTMLElement>;
 
     debugger: Debugger;
+    /** tabs "Symbolic" and "Visualized" around the debugger view (java and python) */
+    debuggerTabs?: DebuggerTabs;
     $debuggerDiv: JQuery<HTMLElement>;
     $alternativeDebuggerDiv: JQuery<HTMLElement>;
 
@@ -97,6 +123,7 @@ export class MainEmbedded implements MainBase {
     $filesDiv: JQuery<HTMLDivElement>
     ListDiv: JQuery<HTMLElement>;
     disassembler?: Disassembler;
+    testRunner?: TestRunner;
 
     $hintDiv: JQuery<HTMLElement>;
     $monacoDiv: JQuery<HTMLElement>;
@@ -126,140 +153,92 @@ export class MainEmbedded implements MainBase {
 
     embeddedFullpageController: EmbeddedFullpageController;
 
-    isEmbedded(): boolean { return true; }
+    runExitListeners: OnRunExitListener[] = [];
 
-    getCompiler(): Compiler {
-        return this.language.getCompiler(this);
-    }
-    getInterpreter(): Interpreter {
-        return this.interpreter;
-    }
-    getCurrentWorkspace(): Workspace {
-        return this.currentWorkspace;
-    }
-    getDebugger(): Debugger {
-        return this.debugger;
-    }
-    getMonacoEditor(): monaco.editor.IStandaloneCodeEditor {
-        return this.editor.editor;
-    }
+    scriptListFromHtml: JOScript[] = [];
 
-    getRightDiv(): RightDiv {
-        return this.rightDiv;
-    }
+    themeManager: ThemeManager;
 
-    getBottomDiv(): BottomDiv {
-        return this.bottomDiv;
-    }
 
-    getActionManager(): ActionManager {
-        return this.actionManager;
-    }
-
-    addWorkspace(ws: CompilerWorkspace): void {
-        // not used
-    }
-
-    getLanguage(): Language {
-        return this.language;
-    }
-
-    getRepl(): JavaRepl {
-        return this.language?.getRepl(this);
-    }
-
-    getMainEditor(): monaco.editor.IStandaloneCodeEditor {
-        return this.editor.editor;
-    }
-
-    getReplEditor(): monaco.editor.IStandaloneCodeEditor {
-        return this.bottomDiv?.console.editor;
-    }
-
-    getSettings(): Settings {
-        let userSettings = this.config.settings || {};
-
-        if (!this.settings) {
-            this.settings = new Settings(undefined, userSettings, {}, {});
-        }
-        return this.settings;
-    }
-
-    onCompilationFinished(executable: Executable | undefined): void {
-        this.interpreter.setExecutable(executable);
-
-        if (this.bottomDiv && this.fileExplorer) {
-            let errors = this.bottomDiv?.errorManager?.showErrors(this.currentWorkspace);
-            this.fileExplorer.renderErrorCount(this.currentWorkspace, errors);
-        }
-
-        this.drawClassDiagrams(!this.rightDiv.isClassDiagramActive());
+    constructor(private $outerDiv: JQuery<HTMLElement>) {
 
     }
 
-    adjustWidthToWorld(): void {
-        this.rightDiv.adjustWidthToWorld();
-    }
+    async init(scriptList: JOScript[]) {
+        this.readConfig(this.$outerDiv);
 
+        this.themeManager = new ThemeManager(this.$outerDiv[0]);
+        this.themeManager.switchTheme(this.getThemeNameFromConfig());
 
+        this.initGUI(this.$outerDiv);
 
+        this.scriptListFromHtml = await this.tryLoadingWorkspaceFromURL() || scriptList;
 
+        await this.processScriptsComingFromHtml();
 
-    constructor(private $outerDiv: JQuery<HTMLElement>, private scriptList: JOScript[]) {
+        this.currentWorkspace.setLibraries(this.getCompiler());
 
-        this.readConfig($outerDiv);
+        await this.loadUserSpritesheet();
+        if (!this.config.hideStartPanel) {
+            this.indexedDB = new EmbeddedIndexedDB();
+            await this.indexedDB.open();
 
-        this.initGUI($outerDiv);
+            // Register the IDE and assign window.online_ide_access BEFORE the scripts are read from indexedDB:
+            //  - Blockly2Java's setter for online_ide_access calls getIDE() synchronously, so registerIDE has to come first
+            //  - it registers its onFile...-callbacks there and relies on getting the event for the initial file selection
+            if (this.config.enableFileAccess || this.config.enableRunExitStatusAccess) {
+                OnlineIDEAccessImpl.registerIDE(this);
+                //@ts-ignore
+                window.online_ide_access = new OnlineIDEAccessImpl();
+            }
 
-        this.initScripts().then(() => {
-
-            this.currentWorkspace.setLibraries(this.getCompiler());
-
-            this.loadUserSpritesheet().then(() => {
-                if (!this.config.hideStartPanel) {
-                    this.indexedDB = new EmbeddedIndexedDB();
-                    this.indexedDB.open(() => {
-
-                        if (this.config.id != null) {
-                            this.readScripts(async () => {
-                                if (this.fileExplorer) {
-                                    this.getCompiler().setFiles(this.fileExplorer.getFiles());
-                                    this.fileExplorer.selectFirstFileIfPresent();
-                                }
-                                if (this.fileExplorer == null) {
-                                    let files = this.currentWorkspace.getFiles();
-                                    this.getCompiler().setFiles(files);
-                                    if (files.length > 0) {
-                                        this.setFileActive(files[0]);
-                                    }
-                                }
-
-                                this.readClassDiagram();
-
-                                this.getCompiler().triggerCompile();
-
-                            });
-                        }
-
-                        if (this.config.enableFileAccess) {
-                            // Register the IDE in the map BEFORE assigning window.online_ide_access,
-                            // so that the setter in index.js can call getIDE() and find this instance.
-                            OnlineIDEAccessImpl.registerIDE(this);
-                            //@ts-ignore
-                            window.online_ide_access = new OnlineIDEAccessImpl();
-                        }
-                    });
+            if (this.config.id != null) {
+                await this.readScriptsFromIndexedDB();
+                if (this.fileExplorer) {
+                    this.getCompiler().setFiles(this.fileExplorer.getFiles());
+                    this.fileExplorer.selectFirstFileIfPresent();
                 }
-            });
-        });
+                if (this.fileExplorer == null) {
+                    let files = this.currentWorkspace.getFiles();
+                    this.getCompiler().setFiles(files);
+                    if (files.length > 0) {
+                        this.setFileActive(files[0]);
+                    }
+                }
 
+                this.readClassDiagram();
+
+                this.getCompiler().triggerCompile();
+
+            }
+
+        }
+
+    }
+
+    getThemeNameFromConfig(): ThemeName {
+        let theme = this.config.theme;
+        if (theme == null) return "dark";
+
+        if (theme == "auto") {
+            return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+
+        if (ThemeManager.isThemeName(theme)) return theme;
+
+        console.warn(`Online-IDE: Invalid value '${theme}' for configuration parameter theme. Valid values are 'dark', 'light' and 'auto'. Using theme 'dark'.`);
+        return "dark";
+    }
+
+    isReadOnlyScript(identifier: string): boolean {
+        return this.scriptListFromHtml.some(script => script.title === identifier && script.readOnly);
     }
 
     readClassDiagram() {
         if (!this.config.withClassDiagram) return;
 
         /*
-         * In MainEmbedded.initGUI the classDiagram-Object is instantiated asynchroneously to wait for
+         * In MainEmbedded.initGUI the classDiagram-Object is instantiated asynchronously to wait for
          * DOM-Construction first:
          * setTimeout(() => {
          *       this.classDiagram = new ClassDiagram(jQuery(this.classDiagramTab.bodyDiv), this.main);
@@ -289,7 +268,7 @@ export class MainEmbedded implements MainBase {
         f();
     }
 
-    async tryLoadingWorkspaceFromURL() {
+    async tryLoadingWorkspaceFromURL(): Promise<JOScript[] | undefined> {
         if (!this.config.workspaceURLParameterName) return;
         let url = findGetParameter(this.config.workspaceURLParameterName);
         if (!url) return;
@@ -299,25 +278,24 @@ export class MainEmbedded implements MainBase {
             let workspaces = await response.json();
             if (!Array.isArray(workspaces)) workspaces = [workspaces];
             let exportedWorkspace: ExportedWorkspace = workspaces[0];
-            this.scriptList = exportedWorkspace.modules.map(mo => ({
+            let scriptList: JOScript[] = exportedWorkspace.modules.map(mo => ({
                 title: mo.name,
                 text: mo.text
             })
             );
+            return scriptList;
         } catch (error) {
-            console.log("Error retreiving or converting data from URL " + url + " to json.")
+            console.log("Error retrieving or converting data from URL " + url + " to json.")
             console.error(error);
-            return
+            return undefined;
         }
     }
 
-    async initScripts() {
+    async processScriptsComingFromHtml() {
 
         this.fileExplorer?.removeAllFiles();
 
-        await this.tryLoadingWorkspaceFromURL();
-
-        this.initWorkspace(this.scriptList);
+        this.initWorkspace(this.scriptListFromHtml);
 
         if (this.config.withFileList) {
             for (let file of this.currentWorkspace.getFiles()) {
@@ -355,6 +333,7 @@ export class MainEmbedded implements MainBase {
         if (this.config.hideEditor) {
             this.config.withBottomPanel = false;
             this.config.withClassDiagram = false;
+            this.config.withOutline = false;
             this.config.withFileList = false;
             this.config.withConsole = false;
             this.config.withPCode = false;
@@ -368,7 +347,7 @@ export class MainEmbedded implements MainBase {
             if (this.config.withErrorList == null) this.config.withErrorList = true;
         }
 
-        if (this.config.speed == null) this.config.speed = "max";
+        if (this.config.speed == null || (typeof this.config.speed === 'number' && this.config.speed < 0)) this.config.speed = "max";
         if (this.config.libraries == null) this.config.libraries = [];
         if (this.config.jsonFilename == null) this.config.jsonFilename = "workspace.json";
         if (this.config.hideUnitTests == null) this.config.hideUnitTests = false;
@@ -398,91 +377,96 @@ export class MainEmbedded implements MainBase {
          * später readonly = false gesetzt wird.
          */
         this.getMainEditor().updateOptions({
-            readOnly: false,
+            readOnly: file.readOnly || false,
             lineNumbersMinChars: 4
         });
 
         try {
             this.editor.editor.setModel(file.getMonacoModel());
         } catch (e) {
-            console.log("Catched!");
+            console.log("Caught!");
         }
 
         file.restoreViewState(this.getMainEditor());
 
         this.disassembler?.disassemble();
+        this.bottomDiv?.errorManager?.moveCurrentFileToTop();
+
     }
 
     eraseDokuwikiSearchMarkup(text: string): string {
         return text.replace(/<span class="search\whit">(.*?)<\/span>/g, "$1");
     }
 
-    readScripts(callback: () => void) {
+    async readScriptsFromIndexedDB(): Promise<void> {
 
-        let files = this.currentWorkspace.getFiles();
-        files.forEach(f => {
-            f.getMonacoModel();
-            f.setSaved(true);
-        })
+        return new Promise<void>((resolve, reject) => {
+            let files = this.currentWorkspace.getFiles();
+            files.forEach(f => {
+                f.getMonacoModel();
+                f.setSaved(true);
+            })
 
-        if (!this.config.cacheUserEdits){
-            callback();
-            return;
-        }
-
-
-        let that = this;
-
-        this.indexedDB.getScript(this.config.id, (scriptListJSon) => {
-            if (scriptListJSon == null) {
-                setTimeout(() => {
-                    setInterval(() => {
-                        that.saveScripts();
-                    }, 1000);
-                }, 2000);
-                callback();
-            } else {
-
-                let scriptList: string[] = JSON.parse(scriptListJSon);
-                let countDown = scriptList.length;
-
-                for (let file of files.slice()) {
-                    that.fileExplorer?.removeFile(file, false);  // calls MainEmbedded.removeFile subsequently
-                }
-                that.currentWorkspace.removeAllFiles();
-
-                for (let name of scriptList) {
-
-                    let scriptId = this.config.id + name;
-                    this.indexedDB.getScript(scriptId, (script) => {
-                        if (script != null) {
-
-                            script = this.eraseDokuwikiSearchMarkup(script);
-
-                            let file = new GUIFile(this, name, script);
-                            file.getMonacoModel();
-                            file.setSaved(true);
-
-                            that.fileExplorer?.addFile(file);
-                            that.currentWorkspace.addFile(file);
-                            that.showResetButton();
-
-                            // console.log("Retrieving script " + scriptId);
-                        }
-                        countDown--;
-                        if (countDown == 0) {
-                            setInterval(() => {
-                                that.saveScripts();
-                            }, 1000);
-                            callback();
-                        }
-                    })
-
-                }
-
+            if (!this.config.cacheUserEdits) {
+                resolve();
+                return;
             }
 
 
+            let that = this;
+
+            this.indexedDB.getScript(this.config.id, (scriptListJSon) => {
+                if (scriptListJSon == null) {
+                    setTimeout(() => {
+                        setInterval(() => {
+                            that.saveScripts();
+                        }, 1000);
+                    }, 2000);
+                    resolve();
+                } else {
+
+                    let scriptList: string[] = JSON.parse(scriptListJSon);
+                    let countDown = scriptList.length;
+
+                    for (let file of files.slice()) {
+                        that.fileExplorer?.removeFile(file, false);  // calls MainEmbedded.removeFile subsequently
+                    }
+                    that.currentWorkspace.removeAllFiles();
+
+                    for (let name of scriptList) {
+
+                        let scriptId = this.config.id + name;
+                        this.indexedDB.getScript(scriptId, (script) => {
+                            if (script != null) {
+
+                                script = this.eraseDokuwikiSearchMarkup(script);
+
+                                let file = new GUIFile(this, name, script);
+                                file.getMonacoModel();
+                                file.setSaved(true);
+                                file.readOnly = that.isReadOnlyScript(name);
+
+                                that.fileExplorer?.addFile(file);
+                                that.currentWorkspace.addFile(file);
+                                that.showResetButton();
+
+                                // console.log("Retrieving script " + scriptId);
+                            }
+                            countDown--;
+                            if (countDown == 0) {
+                                setInterval(() => {
+                                    that.saveScripts();
+                                }, 1000);
+                                resolve();
+                            }
+                        })
+
+                    }
+
+                }
+
+
+            });
         });
 
     }
@@ -548,18 +532,21 @@ export class MainEmbedded implements MainBase {
         this.currentWorkspace = new Workspace("Embedded-Workspace", this, 0);
         this.currentWorkspace.settings.libraries = this.config.libraries;
         this.currentWorkspace.id = 0; // class diagram needs this
+        this.currentWorkspace.settings.language = this.getCurrentProgrammingLanguage().name;
 
         let i = 0;
         for (let script of scriptList) {
             this.addFile(script);
         }
 
+        this.switchProgrammingLanguage(this.currentWorkspace.settings.language);
+
     }
 
     addFile(script: JOScript): GUIFile {
-        let fileType = FileTypeManager.filenameToFileType(script.title);
 
         let file = new GUIFile(this, script.title, script.text);
+        file.readOnly = script.readOnly || false;
         file.id = this.currentWorkspace.getFiles().length;
 
         this.currentWorkspace.addFile(file);
@@ -596,9 +583,9 @@ export class MainEmbedded implements MainBase {
         let $editorDiv = jQuery('<div class="joe_editorDiv"></div>');
         this.$monacoDiv = jQuery('<div class="joe_monacoDiv"></div>');
         this.$hintDiv = jQuery('<div class="joe_hintDiv jo_scrollable"></div>');
-            this.$resetButton = jQuery('<div class="joe_resetButton jo_button jo_active" title="Code auf Ausgangszustand zurücksetzen">Code Reset</div>');
+        this.$resetButton = jQuery('<div class="joe_resetButton jo_button jo_active" title="Code auf Ausgangszustand zurücksetzen">Code Reset</div>');
 
-            $editorDiv.append(this.$monacoDiv, this.$hintDiv, this.$resetButton);
+        $editorDiv.append(this.$monacoDiv, this.$hintDiv, this.$resetButton);
 
         // let $bracketErrorDiv = this.makeBracketErrorDiv();
         // $editorDiv.append($bracketErrorDiv);
@@ -626,7 +613,7 @@ export class MainEmbedded implements MainBase {
                 that.loadWorkspaceFromFile(files[0]);
             })
 
-            let $buttonSave = jQuery('<div class="img_save-dark jo_button jo_active"' +
+            let $buttonSave = jQuery('<div class="img_save jo_button jo_active"' +
                 'style="margin-right: 8px;" title="Workspace in Datei speichern"></div>');
 
 
@@ -634,10 +621,6 @@ export class MainEmbedded implements MainBase {
 
             $controlsDiv.append($buttonOpen, $buttonSave);
         }
-
-
-
-
 
         if (this.config.withBottomPanel) {
             let $bottomDiv = jQuery('<div class="joe_bottomDiv"></div>');
@@ -657,9 +640,6 @@ export class MainEmbedded implements MainBase {
         } else {
             $centerDiv.prepend($editorDiv);
         }
-
-
-
 
         if (!this.config.withBottomPanel) {
             if (this.config.hideEditor) {
@@ -701,10 +681,7 @@ export class MainEmbedded implements MainBase {
                 const rtm = this.rightDiv.tabManager;
                 const btm = this.bottomDiv.tabManager;
                 for (const tab of [...rtm.tabs]) {
-                    btm.headingsDiv.insertBefore(tab.headingDiv, btm.tabheadingRightDiv);
-                    btm.bodiesDiv.appendChild(tab.bodyDiv);
-                    tab.tabManager = btm;
-                    btm.tabs.push(tab);
+                    btm.addTab(tab);
                 }
                 rtm.tabs = [];
                 // Ensure only one tab is highlighted (Fehler is the default shown tab).
@@ -772,7 +749,7 @@ export class MainEmbedded implements MainBase {
                             const title = activeTab.headingDiv.textContent ?? '';
                             $popOverlay = jQuery('<div class="jo_output-popout-overlay"></div>');
                             const $popContent = jQuery('<div class="jo_output-popout-content joeCssFence"></div>');
-                            const $title = jQuery(`<span>${title}</span>`);
+                            const $title = jQuery('<span></span>').text(title);
                             const $close = jQuery('<button class="jo_output-popout-close" title="Schließen">✕</button>');
                             const $popHeader = jQuery('<div class="jo_output-popout-header"></div>');
                             $popHeader.append($title);
@@ -865,7 +842,6 @@ export class MainEmbedded implements MainBase {
         let graphicsDiv = $div.find('.jo_graphics')[0];
         let coordinatesDiv = <HTMLDivElement>$div.find('.jo_coordinates')[0];
 
-        this.debugger = new Debugger(<HTMLDivElement>this.$debuggerDiv[0], this);
         let breakpointManager = new BreakpointManager(this);
         let inputManager = new InputManager(this.$runDiv, this);
         let printManager = new PrintManager(this.$runDiv, this);
@@ -874,26 +850,42 @@ export class MainEmbedded implements MainBase {
         let keyboardManager = new KeyboardManager(jQuery('html'), this);
         let programPointerManager = new ProgramPointerManager(this);
 
-        this.interpreter = new Interpreter(
-            printManager, this.actionManager,
-            new GraphicsManager(graphicsDiv, coordinatesDiv), keyboardManager,
-            breakpointManager, this.debugger,
-            programPointerManager, inputManager,
-            fileManager, new ExceptionMarker(this), this);
+        this.interpreter = new Interpreter({
+            printManager, keyboardManager, breakpointManager, programPointerManager, inputManager, fileManager,
+            graphicsManager: new GraphicsManager(graphicsDiv, coordinatesDiv), exceptionMarker: new ExceptionMarker(this),
+            actionManager: this.actionManager, main: this
+        });
 
+        this.interpreter.eventManager.on("done", () => {
+            this.runExitListeners.forEach((listener) => {
+                listener({
+                    exitCode: this.interpreter.exitStatus,
+                    output: this.interpreter.printManager?.getLog() || "",
+                    exception: this.interpreter.exception,
+                    testProgress: this.getTestRunner()?.getProgress()
+                });
+            });
+        })
 
+        this.interpreter.eventManager.on("start", () => {
+            if (this.runExitListeners.length > 0) {
+                this.interpreter.printManager?.startLogging();
+            } else {
+                this.interpreter.printManager?.stopLogging();
+            }
+        });
 
         /**
          * Compiler and Repl are fields of language!
         */
         let errorMarker = new ErrorMarker();
-        this.language = JavaLanguage.registerMain(this, errorMarker);
+        ProgrammingLanguageManager.getInstance().registerMain(this, errorMarker);
 
-        if (this.config.withBottomPanel && !this.config.hideUnitTests) {
-            new JUnitTestrunner(this, this.bottomDiv.jUnitTab.bodyDiv);
+        if (!this.config.hideUnitTests && this.bottomDiv?.jUnitTab?.bodyDiv) {
+            this.testRunner = new TestRunner(this, this.bottomDiv.jUnitTab.bodyDiv);
         }
 
-        this.getCompiler().eventManager.on("compilationFinishedWithNewExecutable", this.onCompilationFinished, this);
+        this.switchProgrammingLanguage(this.config.programmingLanguage || "Java");
 
         // Manage tab focus on execution state changes.
         if (this.config.withBottomPanel) {
@@ -922,7 +914,7 @@ export class MainEmbedded implements MainBase {
         new EditorOpenerProvider(this);
 
         /*
-        let $infoButton = jQuery('<div class="jo_button jo_active img_ellipsis-dark" style="margin-left: 16px"></div>');
+        let $infoButton = jQuery('<div class="jo_button jo_active img_ellipsis" style="margin-left: 8px"></div>');
         $infoButton[0].title = 'Über die Online-IDE...';
         $controlsDiv.append($infoButton);
 
@@ -959,6 +951,11 @@ export class MainEmbedded implements MainBase {
             }
         }
 
+        if (!PIXI.isWebGLSupported()) {
+            printManager?.print(LoginMessages.webGLNotSupported(), true, 0xff2020);
+        }
+
+
         // this.interpreter.eventManager.on("stateChanged", (oldState: SchedulerState, newState: SchedulerState) => {
         //     if (newState == SchedulerState.paused) {
         //         this.$debuggerDiv.show();
@@ -975,11 +972,14 @@ export class MainEmbedded implements MainBase {
     hideDebugger() {
         this.$debuggerDiv.hide();
         this.$alternativeDebuggerDiv.show();
+        this.debuggerTabs?.hide();
     }
 
     showDebugger() {
         this.$debuggerDiv.show();
         this.$alternativeDebuggerDiv.hide();
+        this.debuggerTabs?.show();
+        this.debugger?.show();
     }
 
     // makeBracketErrorDiv(): JQuery<HTMLElement> {
@@ -1032,12 +1032,12 @@ export class MainEmbedded implements MainBase {
 
         this.$outerDiv.find(".joe_codeResetModalOK").on("click", async () => {
 
-            await this.initScripts();
+            await this.processScriptsComingFromHtml();
             this.currentWorkspace.getFiles().forEach(f => f.setSaved(true));
             this.deleteScriptsInDB();
 
             $window.hide();
-                this.$resetButton.hide();
+            this.$resetButton.hide();
             this.compileRunsAfterCodeReset = 1;
 
         });
@@ -1153,7 +1153,7 @@ export class MainEmbedded implements MainBase {
         $rightDiv.append(this.$rightDivInner);
         this.$outerDiv.append($rightDiv);
 
-        this.rightDiv = new RightDiv(this, this.$outerDiv[0], this.config.withClassDiagram);
+        this.rightDiv = new RightDiv(this, this.$outerDiv[0], this.config.withClassDiagram, !!this.config.withOutline);
         this.rightDiv.initGUI();
 
         this.$debuggerDiv = jQuery(`<div class="joe_debuggerDiv"></div>`);
@@ -1162,16 +1162,16 @@ export class MainEmbedded implements MainBase {
         <div style="font-weight: bold">Tipp:</div>
         Die Variablen sind nur dann sichtbar, wenn das Programm
         <ul>
-        <li>im Einzelschrittmodus ausgeführt wird(Klick auf <span class="img_step-over-dark jo_inline-image"></span>),</li>
+        <li>im Einzelschrittmodus ausgeführt wird(Klick auf <span class="img_step-over jo_inline-image"></span>),</li>
         <li>an einem Breakpoint hält (Setzen eines Breakpoints mit Mausklick links neben den Zeilennummern und anschließendes Starten des Programms mit
-            <span class="img_start-dark jo_inline-image"></span>) oder </li>
+            <span class="img_start jo_inline-image"></span>) oder </li>
             <li>in sehr niedriger Geschwindigkeit ausgeführt wird (weniger als 10 Schritte/s).
             </ul>
             </div>
             `);
 
         if (!this.config.hideEditor) {
-            let debuggerTab = new Tab('Debugger', ['jo_scrollable', 'jo_editorFontSize', 'jo_variablesTab']);
+            let debuggerTab = new Tab('Debugger', 'Debugger', ['jo_scrollable', 'jo_editorFontSize', 'jo_variablesTab']);
             this.rightDiv.tabManager.addTab(debuggerTab);
 
             let $vd = jQuery(debuggerTab.bodyDiv);
@@ -1205,6 +1205,10 @@ export class MainEmbedded implements MainBase {
         return this.disassembler;
     }
 
+    getTestRunner(): TestRunner | undefined {
+        return this.testRunner;
+    }
+
     showJUnitDiv(): void {
         if(!this.config.hideUnitTests) {
             this.bottomDiv?.showJunitTab();
@@ -1217,7 +1221,9 @@ export class MainEmbedded implements MainBase {
         if (positionOrRange["startLineNumber"]) positionOrRange = Range.getStartPosition(<IRange>positionOrRange);
         if (setCursor) this.getMainEditor().setPosition(<IPosition>positionOrRange);
         this.getMainEditor().revealPositionInCenterIfOutsideViewport(<IPosition>positionOrRange);
-        this.getMainEditor().focus();
+        // only if the user wants to go to this position (link clicked). The program pointer is shown many times
+        // per second at low speed and must not take the keyboard focus away from the output area.
+        if (setCursor) this.getMainEditor().focus();
     }
 
 
@@ -1226,7 +1232,126 @@ export class MainEmbedded implements MainBase {
     }
 
     onStartFileClicked(file: GUIFile) {
-        this.interpreter.start(file);
+        this.interpreter.startWhenCompiled(file);
+    }
+
+    switchProgrammingLanguage(languageName: string) {
+        let language = ProgrammingLanguageManager.getInstance().getLanguageByName(languageName);
+        if (language == this.language) return;
+        this.language?.disable(this);
+        this.language = language;
+        this.language.enable(this);
+        this.bottomDiv?.console?.adaptToRepl(this.getRepl());
+        this.rightDiv?.adaptClassDiagramToLanguage(this.language);
+
+        this.getCompiler().eventManager.on("compilationFinishedWithNewExecutable", this.onCompilationFinished, this);
+
+        if (this.$debuggerDiv) {
+            let dd = <HTMLDivElement>this.$debuggerDiv[0];
+
+            this.debugger?.remove();
+            this.debuggerTabs?.remove();
+            dd.innerHTML = "";
+            // java and python: tabs "Symbolic" and "Visualized" (visual debugger)
+            let created = createDebugger(this, dd, !this.isEmbedded(), this.language);
+            this.debugger = created.debugger;
+            this.debuggerTabs = created.tabs;
+
+            this.debugger.hide();
+        }
+
+    }
+
+    setHorizontalSliderPosition(fraction: number): void {
+        this.horizontalSlider?.setPosition(fraction);
+    }
+
+    registerOnRunExitListener(listener: OnRunExitListener) {
+        this.runExitListeners.push(listener);
+    }
+
+    isEmbedded(): boolean { return true; }
+
+    getCompiler(): Compiler {
+        return this.language.getCompiler(this);
+    }
+    getInterpreter(): Interpreter {
+        return this.interpreter;
+    }
+    getCurrentWorkspace(): Workspace {
+        return this.currentWorkspace;
+    }
+    getDebugger(): Debugger {
+        return this.debugger;
+    }
+    getMonacoEditor(): monaco.editor.IStandaloneCodeEditor {
+        return this.editor.editor;
+    }
+
+    getRightDiv(): RightDiv {
+        return this.rightDiv;
+    }
+
+    getBottomDiv(): BottomDiv {
+        return this.bottomDiv;
+    }
+
+    getThemeManager(): ThemeManager {
+        return this.themeManager;
+    }
+
+    getActionManager(): ActionManager {
+        return this.actionManager;
+    }
+
+    addWorkspace(ws: CompilerWorkspace): void {
+        // not used
+    }
+
+    getCurrentProgrammingLanguage(): ProgrammingLanguage {
+        return this.language;
+    }
+
+    getRepl(): Repl {
+        return this.language?.getRepl(this);
+    }
+
+    getMainEditor(): monaco.editor.IStandaloneCodeEditor {
+        return this.editor.editor;
+    }
+
+    getReplEditor(): monaco.editor.IStandaloneCodeEditor {
+        return this.bottomDiv?.console.editor;
+    }
+
+    getSettings(): Settings {
+        let userSettings = this.config.settings || {};
+
+        if (!this.settings) {
+            this.settings = new Settings(undefined, SecureJSON.stringify(userSettings), undefined, undefined);
+        }
+        return this.settings;
+    }
+
+    onCompilationFinished(executable: Executable | undefined): void {
+        this.interpreter.setExecutable(executable);
+
+        this.refreshErrorDisplay();
+
+        this.drawClassDiagrams(!this.rightDiv.isClassDiagramActive());
+        this.rightDiv?.outlineTab?.scheduleUpdate();
+
+    }
+
+    refreshErrorDisplay(): void {
+        if (this.bottomDiv && this.fileExplorer) {
+            let errors = this.bottomDiv?.errorManager?.showErrors(this.currentWorkspace);
+            this.fileExplorer.renderErrorCount(this.currentWorkspace, errors);
+        }
+    }
+
+    adjustWidthToWorld(): void {
+        this.rightDiv.adjustWidthToWorld();
     }
 
 }

@@ -1,6 +1,8 @@
 import { Error } from "../../../../compiler/common/Error.js";
 import { ErrorMarker } from "../../../../compiler/common/monacoproviders/ErrorMarker.js";
-import { ReplReturnValue } from "../../../../compiler/java/parser/repl/ReplReturnValue.js";
+import type { Repl } from "../../../../compiler/common/repl/Repl.js";
+import { ReplReturnValue } from "../../../../compiler/common/repl/ReplReturnValue.js";
+import { ProgrammingLanguageData } from "../../../../compiler/common/programminglanguage/ProgrammingLanguageData.js";
 import { DOM } from "../../../../tools/DOM.js";
 import { copyTextToClipboard } from "../../../../tools/HtmlTools.js";
 import { Tab, TabManager } from "../../../../tools/TabManager.js";
@@ -10,6 +12,7 @@ import { ConsoleEntry } from "./ConsoleEntry.js";
 import * as monaco from 'monaco-editor'
 import jQuery from 'jquery';
 import { ConsoleMessages } from "../language/GUILanguage.js";
+import { GUIButton } from "../../../../tools/components/GUIButton.js";
 
 export class MyConsole {
 
@@ -25,6 +28,8 @@ export class MyConsole {
 
     tab: Tab;
 
+    clearButton?: GUIButton;
+
     errorMarker: ErrorMarker = new ErrorMarker();
 
     lastStatement: string = "";
@@ -34,11 +39,16 @@ export class MyConsole {
     consoleTop: HTMLDivElement;
     consoleCommandline: HTMLDivElement;
 
+    /**
+     * language of the editor's model, given by the repl of the current programming language
+     */
+    monacoLanguageId: string = ProgrammingLanguageData.Java.monacoLanguageSelector;
+
 
     constructor(private main: MainBase, private tabManager: TabManager | null) {
         if (tabManager == null) return; // Console is only used to highlight exceptions
 
-        this.tab = new Tab(ConsoleMessages.console(), ["jo_editorFontSize", "jo_consoleTab"]);
+        this.tab = new Tab('Console',ConsoleMessages.console(), ["jo_editorFontSize", "jo_consoleTab"]);
         tabManager.addTab(this.tab);
 
         // <div class="jo_editorFontSize jo_consoleTab">
@@ -59,35 +69,29 @@ export class MyConsole {
 
         let $consoleTab = jQuery(this.tab.bodyDiv);
 
-        //         <div class="img_clear-dark jo_button jo_active jo_console-clear" alt=""
+        //         <div class="img_clear jo_button jo_active jo_console-clear" alt=""
         //     style="display: none; margin-right: 8px;" title="Console leeren"></div>
-        // <div class="img_copy-dark jo_button jo_active jo_console-copy" alt=""
+        // <div class="img_copy jo_button jo_active jo_console-copy" alt=""
         //     style="display: none; margin-right: 8px;"
         //     title="Anweisungen aus der Console in die Zwischenablage kopieren"></div>
 
-        let $consoleClear = jQuery(`<div class="img_clear-dark jo_button jo_active jo_console-clear" alt=""
-             style="display: none; margin-right: 8px;" title="${ConsoleMessages.emptyConsole}"></div>`);
-        this.tabManager.insertIntoRightDiv($consoleClear[0]);
+        // shown only while the console tab is the active tab (see initGUI)
+        this.clearButton = GUIButton.iconButton("img_clear", ConsoleMessages.emptyConsole(),
+            jQuery(this.tabManager.tabheadingRightDiv), () => this.clear());
+        this.clearButton.show(this.tab.isActive());
 
-        let $consoleCopy = jQuery(`<div class="img_copy-dark jo_button jo_active jo_console-copy" alt=""
+        let $consoleCopy = jQuery(`<div class="img_copy jo_button jo_active jo_console-copy" alt=""
              style="display: none; margin-right: 8px;"
              title="${ConsoleMessages.copyToClipboard()}"></div>`);
         this.tabManager.insertIntoRightDiv($consoleCopy[0]);
 
         $consoleTab.on('myshow', () => {
-            $consoleClear.show();
             $consoleCopy.show();
             that.editor.layout();
         });
 
         $consoleTab.on('myhide', () => {
-            $consoleClear.hide();
             $consoleCopy.hide();
-        });
-
-        $consoleClear.on('mousedown', (e) => {
-            e.stopPropagation();
-            that.clear();
         });
 
         $consoleCopy.on('mousedown', (e) => {
@@ -104,8 +108,15 @@ export class MyConsole {
         this.initConsoleClearButton();
 
         this.tab.onShow = () => {
-            this.editor.layout();
+            this.clearButton?.show(true);
+            this.centerEditorVertically();
         }
+        this.tab.onHide = () => {
+            this.clearButton?.show(false);
+        }
+
+        // provides the theme colors to the context menu, see comment in Editor.initGUI
+        this.consoleCommandline.classList.add("monaco-component");
 
         this.editor = monaco.editor.create(this.consoleCommandline, {
             value: [
@@ -126,7 +137,7 @@ export class MyConsole {
             lineDecorationsWidth: 0,
             lineNumbersMinChars: 0,
             fixedOverflowWidgets: true,
-            language: 'myJava',
+            language: this.monacoLanguageId,
 
             fontSize: 14,
             //@ts-ignore
@@ -141,18 +152,22 @@ export class MyConsole {
             minimap: {
                 enabled: false
             },
+            padding: {
+                top: 3.5,
+                bottom: 3.5
+            },
             scrollbar: {
                 vertical: 'hidden',
                 horizontal: 'hidden'
             },
-            theme: "myCustomThemeDark",
+            // no theme option here: it would set the page-global Monaco theme, which is managed by ThemeManager
 
             acceptSuggestionOnEnter: "on"
 
         }
         );
 
-        this.editor.layout();
+        this.centerEditorVertically();
 
         let that = this;
 
@@ -171,20 +186,29 @@ export class MyConsole {
 
                     if (!command || command == "") return;
 
+                    let repl = that.main.getRepl();
+                    if (!repl) return;
+
                     that.history.push(command);
                     that.statements.push(command);
                     that.historyPos = 0;
 
-                    let returnValue = await that.main.getRepl().executeAsync(command!, false);
-                    this.showCompilationErrors(returnValue?.errors);
+                    // the statement may take a while (e.g. it pauses at a breakpoint in a method it calls), meanwhile
+                    // the user can type the next one. Its errors are shown in the console entry.
+                    this.editor.getModel()?.setValue('');
+                    this.showCompilationErrors([]);
+
+                    let returnValue = await repl.executeAsync(command!, false);
 
                     if (typeof returnValue !== "undefined") {
                         if (typeof returnValue.value == "undefined" && returnValue.errors?.length > 0 && returnValue.errors?.find(error => error.level == "error")) {
-                            that.writeConsoleError(command, returnValue.errors?.find(error => error.level == "error"));
+                            that.writeConsoleError(repl, command, returnValue.errors?.find(error => error.level == "error"));
                         } else {
-                            that.writeConsoleEntry(command, returnValue);
+                            that.writeConsoleEntry(repl, command, returnValue);
                         }
-                        this.editor.getModel()?.setValue('');
+                    } else if (this.editor.getModel()?.getValue() == '') {
+                        // not executed: the user may correct it
+                        this.editor.getModel()?.setValue(command);
                     }
                     setTimeout(() => {
                         this.editor.focus();
@@ -260,31 +284,44 @@ export class MyConsole {
 
     }
 
+    centerEditorVertically() {
+        this.editor.layout();
+        let lineHeight = this.editor.getOptions().get(monaco.editor.EditorOption.lineHeight);
+        let padding = Math.max(0, (this.consoleCommandline.clientHeight - lineHeight) / 2);
+        this.editor.updateOptions({ padding: { top: padding, bottom: padding } });
+        this.editor.layout();
+    }
+
+    /**
+     * Called when the programming language changes: the console is only shown for languages with a repl,
+     * its editor uses the repl's language.
+     */
+    adaptToRepl(repl: Repl | undefined) {
+        this.tab?.setVisible(repl != null);
+        if (!repl) return;
+
+        this.monacoLanguageId = repl.monacoLanguageId;
+        let model = this.editor?.getModel();
+        if (model && model.getLanguageId() != repl.monacoLanguageId) {
+            monaco.editor.setModelLanguage(model, repl.monacoLanguageId);
+        }
+    }
 
     compileAndShowErrors() {
-        setTimeout(() => {
+        setTimeout(async () => {
             if (performance.now() - this.lastCompileTime > 390) {
-                let programAndModule = this.compile();
-                if (programAndModule) {
-                    this.showCompilationErrors(programAndModule.module.errors);
-                }
                 this.lastCompileTime = performance.now();
+                let repl = this.main.getRepl();
+                let model = this.editor.getModel();
+                if (!repl || !model) return;
+                let command = model.getValue(monaco.editor.EndOfLinePreference.LF, false);
+                let errors = await repl.checkStatement(command);
+                // the check may be asynchronous: don't show errors of an outdated statement
+                if (errors && model.getValue(monaco.editor.EndOfLinePreference.LF, false) == command) {
+                    this.showCompilationErrors(errors);
+                }
             }
         }, 400);
-    }
-
-
-    compile() {
-        let command = this.editor.getModel().getValue(monaco.editor.EndOfLinePreference.LF, false);
-        return this.main.getRepl().compile(command, false);
-    }
-
-    execute() {
-
-        // monaco.editor.colorize(command, 'myJava', { tabSize: 3 }).then((command) => {
-
-        // });
-
     }
 
     showCompilationErrors(errors?: Error[]) {
@@ -301,37 +338,7 @@ export class MyConsole {
     }
 
 
-    replReturnValueToOutput(replReturnValue: ReplReturnValue): string | undefined {
-        if (typeof replReturnValue == "undefined") return undefined;
-        if (!replReturnValue.text) return undefined;
-        let type: string = replReturnValue.type ? replReturnValue.type.toString() + " " : "";
-        let text = replReturnValue.text;
-        //@ts-ignore#
-        if (text["value"]) text = text.value;
-        switch (type) {
-            case "string ":
-            case "String ":
-                if (replReturnValue.value) {
-                    text = '"' + text + '"';
-                } else {
-                    text = "null";
-                }
-                break;
-            case "char ":
-            case "Character ":
-                text = "'" + text + "'";
-                break;
-        }
-
-        if (text.length > 200) {
-            text = text.substring(0, 200) + " ...";
-        }
-
-        return text;
-
-    }
-
-    writeConsoleError(command: string | JQuery<HTMLElement>, error: Error) {
+    writeConsoleError(repl: Repl, command: string | JQuery<HTMLElement>, error: Error) {
 
         if (this.tabManager == null) {
             return;
@@ -339,12 +346,12 @@ export class MyConsole {
 
         let consoleTop = jQuery(this.consoleTop);
 
-        let commandEntry = new ConsoleEntry(true, command, null, null, null, null, false);
+        let commandEntry = new ConsoleEntry(repl, true, command, null, null, null, null, false);
         this.consoleEntries.push(commandEntry);
         consoleTop.append(commandEntry.$consoleEntry);
 
 
-        let resultEntry = new ConsoleEntry(false, null, error.message, error.message, ConsoleMessages.error() + ":", null, true, "#ff0000");
+        let resultEntry = new ConsoleEntry(repl, false, null, undefined, error.message, ConsoleMessages.error() + ":", null, true, "#ff0000");
         this.consoleEntries.push(resultEntry);
         consoleTop.append(resultEntry.$consoleEntry);
 
@@ -356,20 +363,20 @@ export class MyConsole {
 
     }
 
-    writeConsoleEntry(command: string | JQuery<HTMLElement>, value: ReplReturnValue, color: string = null) {
+    writeConsoleEntry(repl: Repl, command: string | JQuery<HTMLElement>, value: ReplReturnValue, color: string = null) {
 
         if (this.tabManager == null) {
             return;
         }
         let consoleTop = jQuery(this.consoleTop);
 
-        let commandEntry = new ConsoleEntry(true, command, null, null, null, null, value == null, color);
+        let commandEntry = new ConsoleEntry(repl, true, command, null, null, null, null, value == null, color);
         this.consoleEntries.push(commandEntry);
         consoleTop.append(commandEntry.$consoleEntry);
 
-        let replReturnOutputAsString = this.replReturnValueToOutput(value);
+        let replReturnOutputAsString = repl.returnValueToConsoleText(value);
         if (replReturnOutputAsString) {
-            let resultEntry = new ConsoleEntry(false, null, value.value, replReturnOutputAsString, null, null, true, color);
+            let resultEntry = new ConsoleEntry(repl, false, null, value.value, replReturnOutputAsString, null, null, true, color);
             this.consoleEntries.push(resultEntry);
             consoleTop.append(resultEntry.$consoleEntry);
         }

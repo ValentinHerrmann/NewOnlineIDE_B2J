@@ -7,7 +7,8 @@ import { BaseMonacoProvider } from "../../common/monacoproviders/BaseMonacoProvi
 import { Range } from "../../common/range/Range.ts";
 import { JavaLanguage } from "../JavaLanguage.ts";
 import { JavaLocalVariable } from "../codegenerator/JavaLocalVariable.ts";
-import { ReplReturnValue } from "../parser/repl/ReplReturnValue.ts";
+import { ReplReturnValue } from "../../common/repl/ReplReturnValue.ts";
+import type { JavaRepl } from "../parser/repl/JavaRepl.ts";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType.ts";
 import { JavaField } from "../types/JavaField.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
@@ -17,6 +18,7 @@ import * as monaco from 'monaco-editor'
 import { JavaSignatureHelpProvider } from "./JavaSignatureHelpProvider.ts";
 import { JavaCompiledModule } from "../module/JavaCompiledModule.ts";
 import { HoverMessages } from "../language/HoverMessages.ts";
+import { JavaPackage } from "../types/JavaPackage.ts";
 
 
 export class JavaHoverProvider extends BaseMonacoProvider {
@@ -162,6 +164,14 @@ export class JavaHoverProvider extends BaseMonacoProvider {
                 range = usagePosition.range;
                 contents.push({ value: declarationAsString3 });
 
+            } else if(symbol instanceof JavaPackage) {
+                // Package
+                let declarationAsString4 = "```\n" + symbol.getDeclaration() + "\n```"
+                if (symbol.documentation) {
+                    declarationAsString4 += "\n" + this.formatDocumentation(symbol.getDocumentation());
+                }
+                range = usagePosition.range;
+                contents.push({ value: declarationAsString4 });
             }
         } else {
             let word = this.getWordUnderCursor(model, position);
@@ -171,11 +181,11 @@ export class JavaHoverProvider extends BaseMonacoProvider {
             }
         }
 
-        let state = main.getInterpreter().scheduler.state;
+        let state = main.getInterpreter().state;
 
         if (state == SchedulerState.paused) {
 
-            let repl = main.getRepl();
+            let repl = <JavaRepl>main.getRepl();
 
             let identifier: string | undefined = this.widenDeclaration(model, position, symbol?.identifier);
 

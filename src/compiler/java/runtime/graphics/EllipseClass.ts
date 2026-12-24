@@ -8,6 +8,7 @@ import { CallbackFunction } from '../../../common/interpreter/StepFunction';
 import { StringClass } from '../system/javalang/ObjectClassStringClass';
 import { CallbackParameter } from '../../../common/interpreter/CallbackParameter';
 import { JRC } from '../../language/JavaRuntimeLibraryComments';
+import { getScaleX, getScaleY } from './PixiHelper';
 
 export class EllipseClass extends FilledShapeClass {
     static __javaDeclarations: LibraryDeclarations = [
@@ -79,10 +80,9 @@ export class EllipseClass extends FilledShapeClass {
 
     _mj$copy$Ellipse$(t: Thread, callback: CallbackFunction){
         let copy = new EllipseClass();
-        copy._cj$_constructor_$Ellipse$double$double$double$double(t, callback, this.mx, this.my, this.radiusX, this.radiusY);
+        copy._cj$_constructor_$Ellipse$double$double$double$double(t, undefined, this.mx, this.my, this.radiusX, this.radiusY);
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if(callback) callback();
     }
 
@@ -114,8 +114,7 @@ export class EllipseClass extends FilledShapeClass {
         g.ellipse(this.mx, this.my, this.radiusX, this.radiusY);
 
         if (this.fillColor != null) {
-            g.fill(this.fillColor);
-            g.alpha = this.fillAlpha;
+            g.fill({ color: this.fillColor, alpha: this.fillAlpha });
         }
 
         if (this.borderColor != null) {
@@ -132,13 +131,13 @@ export class EllipseClass extends FilledShapeClass {
     };
 
     _setRadiusX(radius: number){
-        this.radiusX = radius / this.container.scale.x;
+        this.radiusX = radius / getScaleX(this.container);
 
         this.render();
     }
 
     _setRadiusY(radius: number){
-        this.radiusY = radius / this.container.scale.y;
+        this.radiusY = radius / getScaleY(this.container);
 
         this.render();
     }

@@ -1,19 +1,19 @@
-import { DOM } from '../../DOM.ts';
 import { TreeviewAccordion } from './TreeviewAccordion.ts';
 import '/assets/css/treeview.css';
 import '/assets/css/icons.css';
-import { ExpandCollapseComponent, ExpandCollapseState } from '../ExpandCollapseComponent.ts';
+import { ExpandCollapseState } from '../ExpandCollapseComponent.ts';
 import { IconButtonComponent } from '../IconButtonComponent.ts';
 import { TreeviewNode, TreeviewNodeOnClickHandler } from './TreeviewNode.ts';
-import { makeEditable } from '../../HtmlTools.ts';
+import { ContextMenuItem, makeEditable, openContextMenu } from '../../HtmlTools.ts';
 import { TreeviewMessages } from './TreeviewMessages.ts';
 import { enableDragDropTouch } from "@dragdroptouch/drag-drop-touch";
+import { AccordionElement } from './AccordionElement.ts';
 
 export type TreeviewConfig<E, K> = {
     keyExtractor?: (object: E) => K,
     parentKeyExtractor?: (object: E) => K | undefined,
     readOnlyExtractor?: (object: E) => boolean,
-    
+
     orderExtractor?: (object: E) => number,
     orderSetter?: (object: E, order: number) => void,
     comparator?: (externalElement1: E, externalElement2: E) => number,
@@ -42,15 +42,30 @@ export type TreeviewConfig<E, K> = {
 
     buttonCollapseAll?: boolean,
 
+    /**
+     * Filter button in the caption line (right of the collapse-all button): replaces the caption
+     * by an input whose text filters the nodes, see Treeview.openFilter. Default: false
+     */
+    buttonFilter?: boolean,
+
     buttonAddElements?: boolean,
     buttonAddElementsCaption?: string,
+    addElementsOptions?: () => { object: any, caption: string, iconClass?: string }[],
+
     defaultIconClass?: string,
 
     initialExpandCollapseState?: ExpandCollapseState,
     withSelection: boolean,
     selectMultiple?: boolean,
     selectWholeFolders?: boolean,
-    scrollToSelectedElement?:boolean
+    scrollToSelectedElement?: boolean,
+
+    /**
+     * true: the node area can get the keyboard focus and is navigated with the keys arrow up/down (previous/next
+     * visible node, selecting it as if clicked), arrow right (expand folder, or select its first child), Enter (expand folder), arrow left
+     * (collapse folder, or select the parent), Home and End. Default: false
+     */
+    keyboardNavigation?: boolean
 }
 
 
@@ -67,21 +82,18 @@ export type DropInsertKind = "asElement" | "intoElement";
 
 export type DragAndDropSource = { treeview: Treeview<any, any>, dropInsertKind: DropInsertKind, defaultDragKind: DragKind, dragKindWithCtrl?: DragKind, dragKindWithShift?: DragKind };
 
-// Callback functions return true if changes shall be executed on treeview, false if action should get cancelled
+// Callback functions return true if changes shall be executed on treeview, false if action should get canceled
 export type TreeviewRenameCallback<E, K> = (element: E, newName: string, node: TreeviewNode<E, K>) =>
     Promise<{ correctedName: string, success: boolean }>;
 export type TreeviewDeleteCallback<E, K> = (element: E | null, node: TreeviewNode<E, K>) => Promise<boolean>;
-export type TreeviewNewNodeCallback<E, K> = (name: string, node: TreeviewNode<E, K>) => Promise<E | null>;
+export type TreeviewNewNodeCallback<E, K> = (name: string, node: TreeviewNode<E, K>, optionObject?: any) => Promise<E | null>;
 export type TreeviewContextMenuProvider<E, K> = (element: E, node: TreeviewNode<E, K>) => TreeviewContextMenuItem<E, K>[];
 export type DropEventCallback<E, K> = (sourceTreeview: Treeview<any, any>, destinationNode: TreeviewNode<E, K>, destinationChildIndex: number, dragKind: DragKind) => void;
 export type OrderChangedCallback<E, K> = (nodesWithNewOrder: TreeviewNode<E, K>[]) => Promise<boolean>;
 
-export class Treeview<E, K> {
+export class Treeview<E, K> extends AccordionElement {
 
     public static currentDragSource: Treeview<any, any> | null = null;
-
-    private treeviewAccordion?: TreeviewAccordion;
-    private parentElement: HTMLElement;
 
     public contextMenuTimer: any;
     public contextMenu: JQuery<HTMLElement>;
@@ -94,48 +106,51 @@ export class Treeview<E, K> {
 
     private lastSelectedElement?: TreeviewNode<E, K>;
 
-    public _lastExpandedHeight: number;
+    /**
+     * Node the user clicked last (with or without shift/ctrl) or that got selected programmatically.
+     * addNewNode inserts new nodes relative to this node, see getReferenceNodeForNewNodes.
+     */
+    private lastClickedNode?: TreeviewNode<E, K>;
+
+    /**
+     * True after the user clicked the caption line: addNewNode then creates new nodes at the top of the root folder.
+     * Selection and focus are kept (e.g. the focused node of the file treeview is the file shown in the editor),
+     * but not shown, so that the user doesn't expect new nodes next to the selected node.
+     * See setNewNodesIntoRootFolder.
+     */
+    private newNodesIntoRootFolder: boolean = false;
 
     private dragDropDestinations: Treeview<any, any>[] = [];
     private dragDropSources: DragAndDropSource[] = [];
 
-    private _outerDiv!: HTMLDivElement;
-    get outerDiv(): HTMLElement {
-        return this._outerDiv;
-    }
-
-    // div with nodes
-    private _nodeDiv!: HTMLDivElement;
-    get nodeDiv(): HTMLDivElement {
-        return this._nodeDiv;
-    }
-
-    // caption
-    private captionLineDiv!: HTMLDivElement;
-    private captionLineExpandCollapseDiv!: HTMLDivElement;
-    private captionLineTextDiv!: HTMLDivElement;
-    private captionLineButtonsLeftDiv!: HTMLDivElement;
-    private captionLineButtonsRightDiv!: HTMLDivElement;
-
+    // caption buttons
     public addElementsButton?: IconButtonComponent;
     public addFolderButton?: IconButtonComponent;
+    /** called after the user closed the filter with Escape in the filter input */
+    onFilterEscape?: () => void;
+    private filterButton?: IconButtonComponent;
+    private filterCancelButton?: IconButtonComponent;
+    private filterInput?: HTMLInputElement;
 
-    captionLineExpandCollapseComponent!: ExpandCollapseComponent;
+    // filter state, see openFilter
+    private filterActive: boolean = false;
+    private filterText: string = "";
+    /**
+     * Node selected if the user presses Enter in the filter input: the first matching non-folder node after
+     * each change of the filter text, moved with arrow up/down (see moveFilterMarker).
+     */
+    private filterMarkedNode?: TreeviewNode<E, K>;
+    // nodes hidden by the filter (applyFilter)
+    private filterHiddenNodes: Set<TreeviewNode<E, K>> = new Set();
+    private filterUpdateScheduled: boolean = false;
+    /**
+     * Expand state of each folder before the filter changed it: applyFilter expands ancestors of
+     * matching nodes and gives all other folders this state back, closeFilter restores it.
+     */
+    private expandStatesBeforeFilter: Map<TreeviewNode<E, K>, ExpandCollapseState> = new Map();
+
 
     config: TreeviewConfig<E, K>;
-
-    public getFixedHeight(): number {
-        return this.captionLineDiv.getBoundingClientRect().height;
-    }
-
-    public getCurrentVariableHeight(): number {
-        if (this.isCollapsed) return 0;
-        return this._outerDiv.getBoundingClientRect().height - this.getFixedHeight();
-    }
-
-    public getTargetVariableHeight(): number {
-        return Math.max(this.config.minHeight, 100, this._lastExpandedHeight - this.getFixedHeight(), this.getCurrentVariableHeight());
-    }
 
     //callbacks
 
@@ -194,19 +209,30 @@ export class Treeview<E, K> {
     public set orderChangedCallback(value: OrderChangedCallback<E, K>) {
         this._orderChangedCallback = value;
     }
-    
 
-    constructor(parent: HTMLElement | TreeviewAccordion, config?: TreeviewConfig<E, K>) {
 
-        if (parent instanceof TreeviewAccordion) {
-            this.treeviewAccordion = parent;
-            this.parentElement = this.treeviewAccordion.mainDiv;
-        } else {
-            this.parentElement = parent;
-        }
+    #collapseAllRequested: boolean = false;
+
+    constructor(parent: HTMLDivElement | TreeviewAccordion, config?: TreeviewConfig<E, K>) {
+
+        super(parent, config);
+
+        // The polyfill determines its drop root only once, here in the constructor: it walks up
+        // from the given element to the first node with elementFromPoint (the document). If the
+        // treeview is created before its parent element is attached to the document (e.g. in
+        // ImportWorkspaceGUI), it ends at a detached div, and every touch drag (iPad!) fails with
+        // "elementFromPoint is not a function". So we hand it a drop root that looks up the
+        // element's root node lazily.
+        let parentElement = this.parentElement;
+        let dropRoot = {
+            elementFromPoint: (x: number, y: number) => {
+                let root = <Document | ShadowRoot>parentElement.getRootNode();
+                return (root.elementFromPoint ? root : document).elementFromPoint(x, y);
+            }
+        };
 
         // see https://github.com/drag-drop-touch-js/dragdroptouch
-        enableDragDropTouch(this.parentElement, this.parentElement, {
+        enableDragDropTouch(this.parentElement, dropRoot, {
             forceListen: false,
             dragThresholdPixels: 15,
             isPressHoldMode: true
@@ -241,6 +267,7 @@ export class Treeview<E, K> {
             initialExpandCollapseState: "expanded",
             buttonAddFolders: true,
             buttonCollapseAll: true,
+            buttonFilter: false,
             buttonAddElements: true,
             buttonAddElementsCaption: TreeviewMessages.addElements(),
             withSelection: true,
@@ -249,6 +276,7 @@ export class Treeview<E, K> {
         }
 
         this._lastExpandedHeight = config?.minHeight ?? 100;
+        this.#collapseAllRequested = config?.buttonCollapseAll === true;
 
         if (config) {
             if (config.contextMenu) {
@@ -259,14 +287,102 @@ export class Treeview<E, K> {
             this.config = standardConfig;
         }
 
-        this.buildHtmlScaffolding();
-
-        if (config?.flexWeight) this.setFlexWeight(config.flexWeight);
-
         this.rootNode = new TreeviewNode<E, K>(this, true, 'Root', undefined, undefined, null, null, true);
 
-        if (this.treeviewAccordion) this.treeviewAccordion.addTreeview(this);
+        this.buildCaption();
 
+        if (this.config.keyboardNavigation) {
+            this._innerDiv.tabIndex = 0;
+            this._innerDiv.classList.add("jo_treeview_keyboard");
+            this._innerDiv.addEventListener("keydown", (ev) => this.onKeyDown(ev));
+        }
+    }
+
+    /**
+     * Nodes the user sees (not hidden by the filter, all ancestors expanded) in the order they are shown.
+     */
+    getVisibleNodes(): TreeviewNode<E, K>[] {
+        let list: TreeviewNode<E, K>[] = [];
+        let collect = (folder: TreeviewNode<E, K>) => {
+            for (let child of folder.getChildren()) {
+                if (this.filterHiddenNodes.has(child)) continue;
+                list.push(child);
+                if (child.isFolder && child.expandCollapseComponent.state == "expanded") collect(child);
+            }
+        }
+        collect(this.rootNode);
+        return list;
+    }
+
+    /**
+     * Keyboard navigation, see TreeviewConfig.keyboardNavigation
+     */
+    private onKeyDown(ev: KeyboardEvent) {
+        if (ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey) return;
+        if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End", "Enter"].includes(ev.key)) return;
+
+        let visible = this.getVisibleNodes();
+        if (visible.length == 0) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+
+        let current = this.currentSelection.find(n => visible.includes(n));
+        let index = current ? visible.indexOf(current) : -1;
+        let target: TreeviewNode<E, K> | undefined;
+
+        switch (ev.key) {
+            case "ArrowDown":
+                target = visible[Math.min(visible.length - 1, index + 1)];
+                break;
+            case "ArrowUp":
+                target = visible[Math.max(0, index - 1)];
+                break;
+            case "Home":
+                target = visible[0];
+                break;
+            case "End":
+                target = visible[visible.length - 1];
+                break;
+            case "Enter":
+                if (current?.isFolder && current.getChildren().length > 0 && current.expandCollapseComponent.state != "expanded") current.expand();
+                break;
+            case "ArrowRight":
+                if (!current) {
+                    target = visible[0];
+                } else if (current.isFolder && current.getChildren().length > 0) {
+                    if (current.expandCollapseComponent.state != "expanded") {
+                        current.expand();
+                    } else {
+                        target = current.getChildren().find(c => visible.includes(c));
+                    }
+                }
+                break;
+            case "ArrowLeft":
+                if (!current) {
+                    target = visible[0];
+                } else if (current.isFolder && current.expandCollapseComponent.state == "expanded" && current.getChildren().length > 0) {
+                    current.collapse();
+                } else {
+                    let parent = current.getParent();
+                    if (parent && !parent.isRootNode()) target = parent;
+                }
+                break;
+        }
+
+        if (target && target != current) this.selectNodeByKeyboard(target);
+    }
+
+    /**
+     * Selects the node as if the user had clicked it, but doesn't toggle it, and scrolls its line into view.
+     */
+    private selectNodeByKeyboard(node: TreeviewNode<E, K>) {
+        this.closeFilterAndReveal(node);
+        node.select(true);
+        node.setFocus(true);
+        this.lastSelectedElement = node;
+        this.lastClickedNode = node;
+        this.setNewNodesIntoRootFolder(false);
+        node.scrollNodeLineIntoView();
     }
 
     configureCaptionAsDropDestination() {
@@ -287,14 +403,14 @@ export class Treeview<E, K> {
             }
 
             this.captionLineDiv.classList.toggle('jo_treeviewNode_highlightDragDropDestination', true);
-            this.nodeDiv.classList.toggle('jo_treeviewNode_highlightDragDropDestination', true);
+            this.innerDiv.classList.toggle('jo_treeviewNode_highlightDragDropDestination', true);
             event.stopPropagation();
             event.preventDefault();
         }
 
         this.captionLineDiv.ondragleave = (event) => {
             this.captionLineDiv.classList.toggle('jo_treeviewNode_highlightDragDropDestination', false);
-            this.nodeDiv.classList.toggle('jo_treeviewNode_highlightDragDropDestination', false);
+            this.innerDiv.classList.toggle('jo_treeviewNode_highlightDragDropDestination', false);
         }
 
         this.captionLineDiv.ondrop = (event) => {
@@ -315,13 +431,6 @@ export class Treeview<E, K> {
         }
     }
 
-    setFlexWeight(flex: string) {
-        this._outerDiv.style.flexGrow = flex;
-        if (this.config.minHeight! > 0) {
-            this._outerDiv.style.flexBasis = this.config.minHeight + "px";
-        }
-    }
-
     public addDragDropSource(source: DragAndDropSource) {
         this.dragDropSources.push(source);
         source.treeview.dragDropDestinations.push(this);
@@ -330,121 +439,487 @@ export class Treeview<E, K> {
         }
     }
 
-    buildHtmlScaffolding() {
-        this._outerDiv = DOM.makeDiv(this.parentElement, 'jo_treeview_outer');
-
-        this.buildCaption();
-        this._nodeDiv = DOM.makeDiv(this._outerDiv, "jo_treeview_nodediv", "jo_scrollable");
-        if (this.config.initialExpandCollapseState! == "collapsed") {
-            this._nodeDiv.style.display = "none";
-        }
-
-    }
-
     getNodeDiv(): HTMLDivElement {
-        return this._nodeDiv;
+        return this._innerDiv;
     }
 
     buildCaption() {
-        this.captionLineDiv = DOM.makeDiv(this._outerDiv, 'jo_treeview_caption');
-        this.captionLineExpandCollapseDiv = DOM.makeDiv(this.captionLineDiv, 'jo_treevew_caption_expandcollapse')
-        this.captionLineButtonsLeftDiv = DOM.makeDiv(this.captionLineDiv, 'jo_treeview_caption_buttons')
-        this.captionLineTextDiv = DOM.makeDiv(this.captionLineDiv, 'jo_treeview_caption_text')
-        this.captionLineButtonsRightDiv = DOM.makeDiv(this.captionLineDiv, 'jo_treeview_caption_buttons')
-        this.captionLineDiv.style.display = this.config.captionLine.enabled ? "flex" : "none";
-        this.captionLineTextDiv.textContent = this.config.captionLine.text || "";
-        if (this.config.captionLine.element) {
-            this.captionLineTextDiv.appendChild(this.config.captionLine.element);
-        }
-
-
-        this.captionLineExpandCollapseComponent = new ExpandCollapseComponent(this.captionLineExpandCollapseDiv, (newState: ExpandCollapseState) => {
-            if (this.isCollapsed()) {
-                this._lastExpandedHeight = this._outerDiv.getBoundingClientRect().height;
-                this.nodeDiv.style.display = 'none';
-            } else {
-                this.nodeDiv.style.display = '';
-            }
-            if (this.treeviewAccordion) this.treeviewAccordion.onResize(false);
-
-        }, "expanded")
 
         if (this.config.buttonAddFolders) {
-            this.addFolderButton = this.captionLineAddIconButton("img_add-folder-dark", "right", () => {
+            this.addFolderButton = this.captionLineAddIconButton("img_add-folder", "right", () => {
                 this.addNewNode(true);
             }, TreeviewMessages.addFolder());
         }
 
         if (this.config.buttonAddElements) {
             this.addElementsButton =
-                this.captionLineAddIconButton("img_add-dark", "right", () => {
-                    this.addNewNode(false);
+                this.captionLineAddIconButton("img_add", "right", () => {
+                    let buttonBottomRight = this.addElementsButton.getBottomRight();
+                    this.buttonAddElementsClicked(buttonBottomRight.right, buttonBottomRight.bottom);
                 }, this.config.buttonAddElementsCaption);
         }
 
-        if (this.config.buttonAddFolders && this.config.buttonCollapseAll) {
-            this.captionLineAddIconButton("img_collapse-all-dark", "left", () => {
+        // The default of buttonCollapseAll is true, but the button is only shown by default together with the
+        // add-folder button; treeviews without folder button have to ask for it explicitly.
+        if (this.config.buttonCollapseAll && (this.config.buttonAddFolders || this.#collapseAllRequested)) {
+            this.captionLineAddIconButton("img_collapse-all", "left", () => {
                 this.collapseAllButRootnode();
             }, TreeviewMessages.collapseAll())
         }
 
+        if (this.config.buttonFilter) {
+            this.buildFilterGUI();
+        }
+
+        // Clicking the caption line hides the selection, and the next new node is created at the top of the
+        // root folder (see setNewNodesIntoRootFolder). Otherwise there would be no way to create new nodes
+        // in the root folder if it only contains folders.
+        // Listens to pointerup because the caption's buttons and its expand/collapse component stop
+        // propagation of pointerup (but not of click).
+        if (this.config.withSelection && this.config.withFolders && (this.config.buttonAddElements || this.config.buttonAddFolders)) {
+            this.captionLineDiv.addEventListener("pointerup", (ev) => {
+                if (ev.button == 2) return;
+                this.setNewNodesIntoRootFolder(true);
+            });
+        }
+
     }
 
-    addNewNode(isFolder: boolean, parentFolder?: TreeviewNode<E, K>) {
+    /**
+     * Filter button (right of the collapse-all button) and cancel button (shown instead of the filter
+     * button while the filter is open), filter input (shown instead of the caption text while the filter is open).
+     */
+    private buildFilterGUI() {
+        this.filterButton = new IconButtonComponent(this.captionLineButtonsLeftDiv, "img_filter",
+            () => this.openFilter(), TreeviewMessages.filter(), false, "append");
 
-        if(!parentFolder && !isFolder){
-            let selectedNodes = this.getCurrentlySelectedNodes();
-            if (selectedNodes.length > 0) {
-                let focusedNode = selectedNodes[0];
-                while (!focusedNode.isFolder && focusedNode.getParent()) {
-                    focusedNode = focusedNode.getParent();
+        this.filterCancelButton = new IconButtonComponent(this.captionLineButtonsLeftDiv, "img_filter-cancel",
+            () => this.closeFilter(true), TreeviewMessages.cancelFilter(), false, "append");
+        this.filterCancelButton.divElement.style.display = "none";
+
+        let input = document.createElement("input");
+        this.filterInput = input;
+        input.type = "text";
+        input.spellcheck = false;
+        input.classList.add("jo_treeview_filter_input");
+        input.placeholder = TreeviewMessages.filterPlaceholder();
+        input.style.display = "none";
+        this.captionLineTextDiv.after(input);
+
+        input.addEventListener("input", () => {
+            this.filterText = input.value;
+            this.applyFilter(true);
+        });
+
+        input.addEventListener("keydown", (ev) => {
+            switch (ev.key) {
+                case "Escape":
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    this.closeFilter(true);
+                    this.onFilterEscape?.();
+                    break;
+                case "Enter":
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    this.selectFilterMarkedNode();
+                    break;
+                case "ArrowDown":
+                case "ArrowUp":
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    this.moveFilterMarker(ev.key == "ArrowDown" ? 1 : -1);
+                    break;
+            }
+        });
+
+        // the caption line's pointerup handler would hide the selection (setNewNodesIntoRootFolder)
+        input.addEventListener("pointerup", (ev) => ev.stopPropagation());
+        input.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+    }
+
+    isFilterActive(): boolean {
+        return this.filterActive;
+    }
+
+    /**
+     * Shows the filter input instead of the caption text and the cancel button instead of the filter button.
+     * While the filter text is not empty, only nodes whose caption contains it (case insensitive) and their
+     * ancestors are shown, see applyFilter.
+     */
+    openFilter() {
+        if (!this.filterInput) return;
+
+        if (!this.filterActive) {
+            this.filterActive = true;
+            this.filterText = "";
+            this.filterInput.value = "";
+            this.expandStatesBeforeFilter.clear();
+
+            if (this.isCollapsed()) this.captionLineExpandCollapseComponent.setState("expanded");
+
+            this.captionLineTextDiv.style.display = "none";
+            this.filterInput.style.display = "";
+            this.filterButton.divElement.style.display = "none";
+            this.filterCancelButton.divElement.style.display = "";
+
+            this.applyFilter(false);
+        }
+
+        this.filterInput.focus();
+    }
+
+    /**
+     * Shows all nodes again, the caption text instead of the filter input and the filter button instead
+     * of the cancel button.
+     * @param restoreExpandStates true: every folder gets back the expand state it had before the filter
+     * changed it.
+     */
+    closeFilter(restoreExpandStates: boolean) {
+        if (!this.filterActive) return;
+        this.filterActive = false;
+        this.filterText = "";
+
+        for (let node of this.nodes) {
+            if (node.isRootNode()) continue;
+            node.setFilteredOut(false);
+            node.highlightFilterText(undefined);
+            node.setFilterMarked(false);
+        }
+        this.filterMarkedNode = undefined;
+        this.filterHiddenNodes.clear();
+
+        if (restoreExpandStates) {
+            this.restoreExpandStatesBeforeFilter(new Set());
+        }
+        this.expandStatesBeforeFilter.clear();
+
+        if (this.filterInput) {
+            this.filterInput.value = "";
+            this.filterInput.style.display = "none";
+            this.captionLineTextDiv.style.display = "";
+            this.filterButton.divElement.style.display = "";
+            this.filterCancelButton.divElement.style.display = "none";
+        }
+    }
+
+    /**
+     * Applies the filter again after the treeview's contents changed (nodes added, removed, renamed, sorted).
+     * Coalesces all changes of the current task into one update.
+     */
+    scheduleFilterUpdate() {
+        if (!this.filterActive || this.filterUpdateScheduled) return;
+        this.filterUpdateScheduled = true;
+        queueMicrotask(() => {
+            this.filterUpdateScheduled = false;
+            this.applyFilter(false);
+        });
+    }
+
+    /**
+     * Shows nodes whose caption contains the filter text (case insensitive) and their ancestors, hides all
+     * other nodes, highlights the filter text in the captions, expands the ancestors of matching nodes and
+     * marks the first matching non-folder node (selected on Enter, see selectFilterMarkedNode).
+     * An empty filter text shows all nodes.
+     * @param filterTextChanged true: the marker moves to the first matching non-folder node, which is scrolled
+     * into view. false (contents changed): the marker stays where it is as long as its node is visible.
+     */
+    private applyFilter(filterTextChanged: boolean) {
+        if (!this.filterActive) return;
+
+        let lowerCaseFilterText = this.filterText.toLocaleLowerCase();
+        let orderedNodes = this.rootNode.getOrderedNodeListRecursively();
+
+        // forget nodes which have been removed (e.g. all nodes of the file treeview after a workspace switch)
+        let nodesInTree = new Set(orderedNodes);
+        for (let node of [...this.expandStatesBeforeFilter.keys()]) {
+            if (!nodesInTree.has(node)) this.expandStatesBeforeFilter.delete(node);
+        }
+
+        for (let node of orderedNodes) {
+            if (node.isFolder && !this.expandStatesBeforeFilter.has(node)) {
+                this.expandStatesBeforeFilter.set(node, node.expandCollapseComponent.state);
+            }
+        }
+
+        let matchingNodes: Set<TreeviewNode<E, K>> = new Set();
+        let ancestorsOfMatchingNodes: Set<TreeviewNode<E, K>> = new Set();
+
+        if (lowerCaseFilterText.length > 0) {
+            for (let node of orderedNodes) {
+                if (node.getCaptionTextForFilter().toLocaleLowerCase().indexOf(lowerCaseFilterText) < 0) continue;
+                matchingNodes.add(node);
+                for (let p = node.getParent(); p && !p.isRootNode() && !ancestorsOfMatchingNodes.has(p); p = p.getParent()) {
+                    ancestorsOfMatchingNodes.add(p);
                 }
-                if (focusedNode.isFolder) parentFolder = focusedNode;
-            }    
+            }
+        }
+
+        this.filterHiddenNodes.clear();
+        for (let node of orderedNodes) {
+            let visible = lowerCaseFilterText.length == 0 || matchingNodes.has(node) || ancestorsOfMatchingNodes.has(node);
+            node.setFilteredOut(!visible);
+            if (!visible) this.filterHiddenNodes.add(node);
+            node.highlightFilterText(matchingNodes.has(node) ? lowerCaseFilterText : undefined);
+        }
+
+        this.restoreExpandStatesBeforeFilter(ancestorsOfMatchingNodes);
+        for (let ancestor of ancestorsOfMatchingNodes) {
+            if (ancestor.expandCollapseComponent.state != "expanded") {
+                ancestor.expandCollapseComponent.setState("expanded");
+            }
+        }
+
+        if (filterTextChanged || !this.getVisibleNodes().includes(this.filterMarkedNode)) {
+            this.setFilterMarker(orderedNodes.find(node => !node.isFolder && matchingNodes.has(node)), filterTextChanged);
+        }
+    }
+
+    private setFilterMarker(node: TreeviewNode<E, K> | undefined, scrollIntoView: boolean) {
+        if (this.filterMarkedNode && this.filterMarkedNode != node) this.filterMarkedNode.setFilterMarked(false);
+        this.filterMarkedNode = node;
+        if (node) {
+            node.setFilterMarked(true);
+            if (scrollIntoView) node.scrollNodeLineIntoView();
+        }
+    }
+
+    /**
+     * Arrow down (direction 1) / arrow up (direction -1) in the filter input: moves the marker to the next/previous
+     * visible node (folders included), wrapping around at the end/start.
+     */
+    private moveFilterMarker(direction: 1 | -1) {
+        if (!this.filterActive) return;
+        let visibleNodes = this.getVisibleNodes();
+        if (visibleNodes.length == 0) return;
+
+        let index = visibleNodes.indexOf(this.filterMarkedNode);
+        if (index < 0) {
+            index = direction == 1 ? 0 : visibleNodes.length - 1;
+        } else {
+            index = (index + direction + visibleNodes.length) % visibleNodes.length;
+        }
+        this.setFilterMarker(visibleNodes[index], true);
+    }
+
+    /**
+     * Gives every folder except the given ones the expand state it had before the filter changed it.
+     */
+    private restoreExpandStatesBeforeFilter(except: Set<TreeviewNode<E, K>>) {
+        for (let [node, state] of this.expandStatesBeforeFilter) {
+            if (except.has(node) || this.nodes.indexOf(node) < 0) continue;
+            if (node.expandCollapseComponent.state != state) {
+                node.expandCollapseComponent.setState(state);
+            }
+        }
+    }
+
+    /**
+     * Enter in the filter input: closes the filter, collapses all folders except the marked node (if it is a
+     * folder) and its ancestors, which get expanded, and selects the marked node as if the user had clicked it.
+     * Does nothing if no node is marked.
+     */
+    private selectFilterMarkedNode() {
+        let node = this.filterMarkedNode;
+        if (!node || this.nodes.indexOf(node) < 0) return;
+        this.closeFilterAndReveal(node);
+        this.selectNodeAndSetFocus(node, true);
+    }
+
+    /**
+     * Closes the filter (if it is open) such that node stays visible: all folders except node and its
+     * ancestors get collapsed. Called if the user selects a node while the filter is open (click or Enter).
+     */
+    closeFilterAndReveal(node: TreeviewNode<E, K>) {
+        if (!this.filterActive) return;
+        this.closeFilter(false);
+        this.collapseAllFoldersExceptAncestorsOf(node);
+        if (this.scrollToSelectedElementEnabled()) node.scrollIntoView("nearest");
+    }
+
+    /**
+     * Collapses all folders except node (if it is a folder) and its ancestors, which get expanded.
+     */
+    private collapseAllFoldersExceptAncestorsOf(node: TreeviewNode<E, K>) {
+        let ancestors: Set<TreeviewNode<E, K>> = new Set();
+        for (let p: TreeviewNode<E, K> | undefined = node; p && !p.isRootNode(); p = p.getParent()) {
+            ancestors.add(p);
+        }
+        for (let n of this.nodes) {
+            if (!n.isFolder || n.isRootNode()) continue;
+            if (ancestors.has(n)) {
+                if (n.expandCollapseComponent.state != "expanded") n.expandCollapseComponent.setState("expanded");
+            } else {
+                n.collapse();
+            }
+        }
+    }
+
+    buttonAddElementsClicked(x: number, y: number) {
+        let menuItems: ContextMenuItem[] = [];
+        let optionObjectd: any = null;
+
+        if (this.config.addElementsOptions && this.config.addElementsOptions().length > 1) {
+            for (let option of this.config.addElementsOptions()) {
+                menuItems.push({
+                    caption: option.caption,
+                    iconClass: option.iconClass,
+                    callback: () => {
+                        optionObjectd = option.object;
+                        this.addNewNode(false, undefined, option.object);
+                    }
+                });
+            }
+
+            openContextMenu(menuItems, x, y);
+
+        } else {
+            this.addNewNode(false);
+        }
+
+    }
+
+    /**
+     * Inserts a new node and lets the user enter its caption. The new node is placed
+     *  - as first child of referenceNode if referenceNode is a folder,
+     *  - directly below referenceNode (inside the same folder) if referenceNode is no folder,
+     *  - at the top of the root folder if there is no referenceNode.
+     * Without referenceNode argument getReferenceNodeForNewNodes() is used, i.e. the node the user selected last.
+     * New nodes are never placed inside read-only folders: they are placed directly below the
+     * outermost read-only folder instead.
+     *
+     * After newNodeCallback has created the external object, its position is stored (user-defined order)
+     * or the folder gets sorted (comparator order), see fixOrderAfterInsertingNode.
+     */
+    addNewNode(isFolder: boolean, referenceNode?: TreeviewNode<E, K>, optionObject?: any) {
+
+        if (!referenceNode) referenceNode = this.getReferenceNodeForNewNodes();
+
+        let parentFolder: TreeviewNode<E, K> = this.rootNode;
+        let index: number = 0;
+
+        if (referenceNode && !referenceNode.isRootNode()) {
+            if (referenceNode.isFolder) {
+                parentFolder = referenceNode;
+            } else {
+                parentFolder = referenceNode.getParent() ?? this.rootNode;
+                index = parentFolder.getChildren().indexOf(referenceNode) + 1;
+            }
+        }
+
+        while (!parentFolder.isRootNode() && parentFolder.readOnly) {
+            let readOnlyFolder = parentFolder;
+            parentFolder = readOnlyFolder.getParent() ?? this.rootNode;
+            index = parentFolder.getChildren().indexOf(readOnlyFolder) + 1;
+        }
+
+        if (this.filterActive) {
+            // The new node shall be visible: close the filter, only the new node's ancestors stay open.
+            this.closeFilter(false);
+            this.collapseAllFoldersExceptAncestorsOf(parentFolder);
+        }
+
+        if (!parentFolder.isRootNode()) {
+            parentFolder.expand();
         }
 
         let node = this.addNode(isFolder, "", isFolder ? undefined : this.config.defaultIconClass, null,
-            parentFolder?.ownKey);
-        makeEditable(node.captionDiv, node.captionDiv, async (newContent: string) => {
+            parentFolder.isRootNode() ? undefined : parentFolder.ownKey);
+        parentFolder.insertChildAt(node, index);
+        if (this.scrollToSelectedElementEnabled()) node.scrollIntoView("nearest");
+
+        makeEditable(node.captionDiv, node.captionDiv, async (newContentHtmlEscaped: string, newContent: string) => {
+
+            if(newContent == ''){
+                node.destroy(true);
+                return;
+            }
+            node.renderCaptionAsHtml = false;
             node.caption = newContent;
             if (this.newNodeCallback) {
-                let externalObject = await this.newNodeCallback(newContent, node);
+                let externalObject = await this.newNodeCallback(newContent, node, optionObject);
                 if (externalObject == null) {
                     // cancel!
                     this.removeNodeAndItsFolderContents(node);
                 } else {
                     node.externalObject = externalObject;
                     this.selectNodeAndSetFocus(node, false);
-                    if (parentFolder) parentFolder.sort();
-                    node.scrollIntoView();
+                    await this.fixOrderAfterInsertingNode(node);
+                    if (this.scrollToSelectedElementEnabled()) node.scrollIntoView();
                 }
             }
         })
 
     }
 
-    captionLineAddIconButton(iconClass: string, where: "left" | "right", callback: () => void, tooltip?: string): IconButtonComponent {
-        switch (where) {
-            case "left":
-                return new IconButtonComponent(this.captionLineButtonsLeftDiv, iconClass, callback, tooltip);
-            case "right":
-                return new IconButtonComponent(this.captionLineButtonsRightDiv, iconClass, callback, tooltip);
+    /**
+     * Node relative to which addNewNode inserts new nodes: the node clicked last if it is still selected,
+     * otherwise the first selected node. Nodes that have been removed from this treeview are ignored.
+     * Returns undefined if there is no such node or if the user clicked the caption line
+     * (see setNewNodesIntoRootFolder).
+     */
+    getReferenceNodeForNewNodes(): TreeviewNode<E, K> | undefined {
+        if (this.newNodesIntoRootFolder) return undefined;
+
+        let isInTreeview = (node: TreeviewNode<E, K> | undefined) =>
+            node != null && !node.isRootNode() && this.nodes.indexOf(node) >= 0;
+
+        if (isInTreeview(this.lastClickedNode) && this.isSelected(this.lastClickedNode)) {
+            return this.lastClickedNode;
+        }
+
+        return this.currentSelection.find(isInTreeview);
+    }
+
+    setLastClickedNode(node: TreeviewNode<E, K>) {
+        this.lastClickedNode = node;
+        this.setNewNodesIntoRootFolder(false);
+    }
+
+    /**
+     * true: the selection is kept but not shown (css class jo_treeview_selection_hidden), and new nodes are created
+     * at the top of the root folder. Set when the user clicks the caption line; reset as soon as the user clicks
+     * or drags a node or a node gets selected programmatically (e.g. a new node after it has been created).
+     */
+    setNewNodesIntoRootFolder(value: boolean) {
+        this.newNodesIntoRootFolder = value;
+        this._outerDiv.classList.toggle('jo_treeview_selection_hidden', value);
+    }
+
+    isSelectionHidden(): boolean {
+        return this.newNodesIntoRootFolder;
+    }
+
+    /**
+     * Moves node directly below referenceNode (into the folder of referenceNode) and then stores the new order
+     * (user-defined order) or sorts the folder (comparator order).
+     */
+    async moveNodeBelow(node: TreeviewNode<E, K>, referenceNode: TreeviewNode<E, K>) {
+        let parentFolder = referenceNode.getParent();
+        if (!parentFolder || node == referenceNode) return;
+        node.getParent()?.remove(node);
+        parentFolder.insertChildAt(node, parentFolder.getChildren().indexOf(referenceNode) + 1);
+        await this.fixOrderAfterInsertingNode(node);
+    }
+
+    /**
+     * Called after node was inserted at a position chosen by the treeview (not by the comparator):
+     *  - user-defined order: the order of all siblings is set according to their current position
+     *    (orderSetter) and reported to orderChangedCallback, so that the position is kept after reloading.
+     *  - comparator order: the siblings are sorted.
+     */
+    private async fixOrderAfterInsertingNode(node: TreeviewNode<E, K>) {
+        let parentFolder = node.getParent();
+        if (!parentFolder) return;
+        if (this.config.orderBy == "user-defined" && this.config.orderSetter && this.config.orderExtractor) {
+            await parentFolder.reorder();
+        } else {
+            parentFolder.sort();
         }
     }
 
-    captionLineAddElementToButtonDiv(element: HTMLElement, where: "left" | "right") {
-        switch (where) {
-            case "left":
-                this.captionLineButtonsLeftDiv.prepend(element);
-                break;
-            case "right":
-                this.captionLineButtonsRightDiv.prepend(element);
-                break;
-        }
-    }
-
-    setCaption(text: string) {
-        this.captionLineTextDiv.textContent = text;
+    private scrollToSelectedElementEnabled(): boolean {
+        return typeof this.config.scrollToSelectedElement === "undefined" || this.config.scrollToSelectedElement;
     }
 
     /**
@@ -526,16 +1001,16 @@ export class Treeview<E, K> {
         this.nodes.forEach(el => el.setFocus(false));
     }
 
-    selectElement(element: E, invokeCallback: boolean) {
+    selectElement(element: E, invokeCallback: boolean, scrollIntoView: boolean = true) {
         if (!element) {
             this.unselectAllNodes(true);
             return;
         }
         let node = this.findNodeByElement(element);
-        this.selectNodeAndSetFocus(node, invokeCallback);
+        this.selectNodeAndSetFocus(node, invokeCallback, scrollIntoView);
     }
 
-    selectNodeAndSetFocus(node: TreeviewNode<E, K>, invokeCallback: boolean) {
+    selectNodeAndSetFocus(node: TreeviewNode<E, K>, invokeCallback: boolean, scrollIntoView: boolean = true) {
         if (!node) return;
         node.select(invokeCallback);
         // A callback (e.g. B2J's file-restore logic) may have changed the
@@ -545,9 +1020,11 @@ export class Treeview<E, K> {
         if (node.isSelected) {
             node.setFocus(true);
             this.lastSelectedElement = node;
+            this.lastClickedNode = node;
+            this.setNewNodesIntoRootFolder(false);
         }
         node.expand();
-        if(typeof this.config.scrollToSelectedElement === undefined || this.config.scrollToSelectedElement){
+        if (this.scrollToSelectedElementEnabled() && scrollIntoView) {
             node.scrollIntoView();
         }
     }
@@ -614,8 +1091,12 @@ export class Treeview<E, K> {
     }
 
     removeElementAndItsFolderContents(element: E) {
-        let node = this.findNodeByElement(element);
-        if (node) this.removeNodeAndItsFolderContents(node);
+        try {
+            let node = this.findNodeByElement(element);
+            if (node) this.removeNodeAndItsFolderContents(node);
+        } catch(e) {
+            console.error(e);
+        }
     }
 
     findNodeByElement(element: E) {
@@ -676,17 +1157,11 @@ export class Treeview<E, K> {
         return this.currentSelection.indexOf(node) >= 0;
     }
 
-    isCollapsed(): boolean {
-        return this.captionLineExpandCollapseComponent.state == "collapsed";
-    }
-
-    getCaptionHeight(): number {
-        return this.captionLineDiv.getBoundingClientRect().height;
-    }
-
     clear() {
         this.nodes = [this.rootNode];
         this.rootNode.removeChildren();
+        this.filterMarkedNode = undefined;
+        this.scheduleFilterUpdate();
     }
 
     detachAllNodes() {

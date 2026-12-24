@@ -6,7 +6,6 @@ import { lm } from "../../../tools/language/LanguageManager"
  */
 export class JRC {
 
-
     /**
      * Class Object
      */
@@ -66,8 +65,13 @@ export class JRC {
     })
 
     static classGetNameComment = () => lm({
-        "de": "Gibt den Bezeichner der Klasse zurück.",
-        "en": "Returns the name of the class/enum.",
+        "de": "Gibt den Namen der Klasse mit Package zurück, z.B. java.util.ArrayList.",
+        "en": "Returns the name of the class/enum including its package, e.g. java.util.ArrayList.",
+    })
+
+    static classGetSimpleNameComment = () => lm({
+        "de": "Gibt den Bezeichner der Klasse ohne Package zurück, z.B. ArrayList.",
+        "en": "Returns the name of the class/enum without package, e.g. ArrayList.",
     })
 
 
@@ -151,7 +155,7 @@ export class JRC {
 
     static stringStartsWithComment = () => lm({
         "de": "Gibt genau dann true zurück, wenn der String mit dem übergebenen String beginnt.",
-        "en": "Tests if this string starts with the specified praefix.",
+        "en": "Tests if this string starts with the specified prefix.",
     })
 
     static stringEqualsIgnoreCaseComment = () => lm({
@@ -249,6 +253,24 @@ export class JRC {
         "en": "Returns the string representation of given value.",
     })
 
+    static stringFormatComment = () => lm({
+        "de": "Gibt eine formatierte Zeichenkette zurück. Der Formatstring enthält Formatangaben der Form %[argument_index$][flags][width][.precision]conversion, z.B. %d (ganze Zahl), %.2f (Kommazahl mit 2 Nachkommastellen), %s (Zeichenkette), %10s (Zeichenkette, rechtsbündig in 10 Zeichen), %-10s (linksbündig), %n (Zeilenumbruch), %% (Prozentzeichen). Beispiel: String.format(\"%s ist %d Jahre alt.\", \"Max\", 12)",
+        "en": "Returns a formatted string. The format string contains format specifiers of the form %[argument_index$][flags][width][.precision]conversion, e.g. %d (integer), %.2f (floating point number with 2 fraction digits), %s (string), %10s (string, right-aligned in 10 characters), %-10s (left-aligned), %n (line break), %% (percent sign). Example: String.format(\"%s is %d years old.\", \"Max\", 12)",
+    })
+
+    static stringFormattedComment = () => lm({
+        "de": "Verwendet diese Zeichenkette als Formatstring und gibt die mit den gegebenen Argumenten formatierte Zeichenkette zurück. Entspricht String.format(this, args).",
+        "en": "Uses this string as format string and returns the string formatted with the given arguments. Equivalent to String.format(this, args).",
+    })
+
+    /**
+     * Interface Cloneable
+     */
+    static CloneableInterfaceComment = () => lm({
+        "de": "Die Schnittstelle Cloneable kennzeichnet Klassen, deren Objekte geklont werden können. Die Methode clone() der Klasse Object wirft eine CloneNotSupportedException, wenn das Objekt nicht die Schnittstelle Cloneable implementiert.",
+        "en": "The Cloneable interface indicates that a class allows its objects to be cloned. The clone() method of class Object throws a CloneNotSupportedException if the object does not implement the Cloneable interface.",
+    })
+
     /**
      * Class World
      */
@@ -268,9 +290,19 @@ export class JRC {
         "en": 'Sets world\'s background color. Color is coded as predefined color ("black", "red", ...) or css color like "#ffa7b3" (ohne alpha), "#ffa7b380" (mit alpha), "rgb(172, 22, 18)" oder "rgba(123, 22,18, 0.3).',
     })
 
-    static world3dAddMouseListenerComment = () => lm({
+    static baseWorldAddMouseListenerComment = () => lm({
         "de": "Fügt einen neuen MouseListener hinzu, dessen Methoden bei Mausereignissen aufgerufen werden.",
         "en": "Adds a MouseLister object. It's methods are called every time a mouse event occurs.",
+    })
+
+    static baseWorldLockPointerComment = () => lm({
+        "de": "Versteckt den Mauscursor und fängt ihn ein, so dass er sich nicht mehr aus dem Grafikbereich bewegen kann. Diese Methode ist z.B. für Spiele nützlich. Um den Cursor wieder sichtbar zu machen und die Einschränkung aufzuheben, rufen Sie unlockPointer() auf.",
+        "en": "Hides the mouse cursor and captures it, preventing it from moving outside the graphics area. This method is useful for games. To make the cursor visible again and remove the restriction, call unlockPointer().",
+    })
+
+    static baseWorldUnlockPointerComment = () => lm({
+        "de": "Macht den Mauscursor wieder sichtbar und hebt die Einschränkung auf, so dass er sich wieder frei bewegen kann.",
+        "en": "Makes the mouse cursor visible again and removes the restriction, allowing it to move freely.",
     })
 
     static worldGetLightsComment = () => lm({
@@ -299,13 +331,13 @@ export class JRC {
     })
 
     static worldRotateComment = () => lm({
-        "de": "Rotiert die Welt um den angegebenen Winkel (in Grad!) im Urzeigersinn. Drehpunkt ist der Punkt (centerX, centerY).\nTipp: Falls Objekte NICHT mitgedreht werden sollen, rufe die Methode setStatic(true) auf.",
+        "de": "Rotiert die Welt um den angegebenen Winkel (in Grad!) im Uhrzeigersinn. Drehpunkt ist der Punkt (centerX, centerY).\nTipp: Falls Objekte NICHT mitgedreht werden sollen, rufe die Methode setStatic(true) auf.",
         "en": "Rotates world by angleInDeg clockwise.\n Hint: If objects should NOT rotate with world, invoke method setStatic(true) for them.",
     })
 
     static worldScaleComment = () => lm({
         "de": "Streckt die Welt um den angegebenen Faktor. Zentrum der Streckung ist (CenterX, centerY). Drehpunkt ist der Punkt (centerX, centerY).\nTipp: Falls Objekte NICHT mitgedreht werden sollen, rufe die Methode setStatic(true) auf.",
-        "en": "Scales world by given factorr. Pivot of scaling is (centerX, centerY).\n Hint: If objects should NOT scale with world, invoke method setStatic(true) for them.",
+        "en": "Scales world by given factor. Pivot of scaling is (centerX, centerY).\n Hint: If objects should NOT scale with world, invoke method setStatic(true) for them.",
     })
 
     static worldFlipYComment = () => lm({
@@ -354,7 +386,7 @@ export class JRC {
     })
 
     static worldFollowComment = () => lm({
-        "de": `Verschiebt die Welt so, dass das übergebene graphische Objekt (shape) sichtbar wird. Verschoben wird nur, wenn das Objekt weniger als frameWidth vom Rand entfernt ist und die Welt nicht über die gegebenen Koordinaten xMin, xMax, yMin und yMax hinausragt.`,
+        "de": `Verschiebt die Welt so, dass das übergebene graphische Objekt (shape) sichtbar wird. Verschoben wird nur, wenn das Objekt weniger als frameWidth vom Rand (margin) entfernt ist und die Welt nicht über die gegebenen Koordinaten xMin, xMax, yMin und yMax hinausragt.`,
         "en": `Moves world coordinate system to make given shape visible again. It is only moved if the shape is less than frameWidth from the edge and the world does not extend beyond the given coordinates xMin, xMax, yMin and yMax.`,
     })
 
@@ -388,7 +420,7 @@ export class JRC {
     })
 
     static actorActMethodComment2 = () => lm({
-        "de": "Die Methode act wird 30-mal pro Sekunde aufgerufen. Wenn Sie sie in einer Unterklasse überschreiben, so wird Ihre Methode 30-mal pro Sekunde aufgerufen. DletaTime ist die seit dem letzten Aufruf verstrichene Zeit in ms.",
+        "de": "Die Methode act wird 30-mal pro Sekunde aufgerufen. Wenn Sie sie in einer Unterklasse überschreiben, so wird Ihre Methode 30-mal pro Sekunde aufgerufen. DeltaTime ist die seit dem letzten Aufruf verstrichene Zeit in ms.",
         "en": "Method act gets called 30 times per second. Overwrite it to get your own method being called 30 times per second. DeltaTime is time since last call in ms.",
     })
 
@@ -407,6 +439,16 @@ export class JRC {
         "en": "onKeyDown gets called after a key had been pressed down. The key is stored in parameter key. For special keys (like enter, arrow keys, ...) use constants Key.Enter, Key.ArrowUp, ...",
     })
 
+    static actorIsKeyUpComment = () => lm({
+        "de": `Gibt genau dann true zurück, wenn die Taste key gerade nicht gedrückt ist.`,
+        "en": `Returns true if key is currently not pressed down.`,
+    })
+
+    static actorIsKeyDownComment = () => lm({
+        "de": `Gibt genau dann true zurück, wenn die Taste key gerade gedrückt ist.`,
+        "en": `Returns true if key is currently pressed down.`,
+    })
+
     static getWorldComment = () => lm({
         "de": "Gibt das aktuelle World-Objekt zurück.",
         "en": "Returns current World object.",
@@ -422,9 +464,14 @@ export class JRC {
         "en": "Returns current World3d object.",
     })
 
+    static world3dGetVectorFromCameraThroughScreenPointComment = () => lm({
+        "de": "Gibt einen Vektor zurück, der von der Kamera durch den Punkt (screenXRelative, screenYRelative) auf dem Bildschirm verläuft. Dieser kann z.B. dazu verwendet werden, herauszufinden, auf welches Objekt gerade mit der Maus gezeigt wird.",
+        "en": "Returns a vector that goes from camera through point (screenXRelative, screenYRelative) on screen. This can be used for example to find out which object is currently pointed to by mouse.",
+    })
+
     static actorIsActingComment = () => lm({
         "de": "Gibt genau dann true zurück, wenn die act-Methode 30-mal pro Sekunden aufgerufen wird. Nutzen Sie die Methoden stopActing und restartActing um dies zu deaktivieren bzw. zu aktivieren.",
-        "en": "Returns true if act method is called regularly 30 time sper second. Use Methods stopActing and restartActing to disable/enable this behaviour.",
+        "en": "Returns true if act method is called regularly 30 times per second. Use Methods stopActing and restartActing to disable/enable this behaviour.",
     })
 
     static actorIsDestroyedComment = () => lm({
@@ -495,14 +542,19 @@ export class JRC {
         "en": `Makes the object react to mouse move events even if it doesn't contain the mouse pointer. Hint: use this method to create drag/drop-functionality.`,
     })
 
+    static shapeSetHitPolygonComment = () => lm({
+        "de": `Setzt das Hit-Polygon des Objekts auf das übergebene Polygon (in der Form [[x1, y1], [x2, y2], ...]). Die Koordinaten der Punkte beziehen sich auf das Welt-Koordinatensystem, sind also abhängig davon, wo sich das Objekt gerade befindet. Das Polygon muss nicht geschlossen sein.`,
+        "en": `Sets the hit polygon of the object to the given polygon (in the form [[x1, y1], [x2, y2], ...]). The coordinates of the points are relative to the world's coordinate system, depending on the object's current position. The polygon does not need to be closed.`,
+    })
+
     static shapeCopyComment = () => lm({
         "de": `Erstellt eine Kopie des Grafikobjekts und gibt sie zurück.`,
         "en": `Creates and returns a copy of this object.`,
     })
 
     static shapeStopTrackingEveryMouseMovementComment = () => lm({
-        "de": `Sorgt dafür, dass ab jetzt nur noch dann Bewegungen des Mauszeigers ein MouseMove-Ereignis für dieses Objekt auslösen, wenn sich der Mauszeiger über dem Objekt befindet. -> Praktisch zur Umsetzung des "Ziehens" von Objekten mit der Maus!`,
-        "en": `Makes the object react to mouse move events only if it contains the mouse pointer. Hint: use this method to create drag/drop-functionality.`,
+        "de": `Sorgt dafür, dass ab jetzt nur noch dann Bewegungen des Mauszeigers ein MouseMove- Ereignis für dieses Objekt auslösen, wenn sich der Mauszeiger über dem Objekt befindet. -> Praktisch zur Umsetzung des "Ziehens" von Objekten mit der Maus!`,
+        "en": `Makes the object react to mouse move events only if it contains the mouse pointer.Hint: use this method to create drag / drop - functionality.`,
     })
 
     static shapeOnMouseEnterComment = () => lm({
@@ -566,8 +618,8 @@ export class JRC {
     })
 
     static shapeDirectionRelativeToComment = () => lm({
-        "de": `Gibt die Richtung (top, right, bottom oder left) zurück, in der das graphische Objekt relativ zum übergebenen graphischen Objekt steht.`,
-        "en": `Returns direction (top, right, bottom, left) of this shape's position relative to the other shape's position.`,
+        "de": `Gibt die Richtung(top, right, bottom oder left) zurück, in der das graphische Objekt relativ zum übergebenen graphischen Objekt steht.`,
+        "en": `Returns direction(top, right, bottom, left) of this shape's position relative to the other shape's position.`,
     })
 
     static shapeAlreadyDestroyedError = () => lm({
@@ -581,8 +633,8 @@ export class JRC {
     })
 
     static shapeMoveBackFromComment = () => lm({
-        "de": `Rückt das Objekt entlang der letzten durch Aufruf der Methode move() vorgegebenen Richtung zurück, bis es das übergebene Objekt gerade noch (keepColliding == true) bzw. gerade nicht mehr (keepColliding == false) berührt.`,
-        "en": `Moves the object back along the last direction specified by calls to method move() until it just (keepColliding == true) or no longer touches the passed object (keepColliding == false).`,
+        "de": `Rückt das Objekt entlang der letzten durch Aufruf der Methode move() vorgegebenen Richtung zurück, bis es das übergebene Objekt gerade noch(keepColliding == true) bzw.gerade nicht mehr(keepColliding == false) berührt.`,
+        "en": `Moves the object back along the last direction specified by calls to method move() until it just(keepColliding == true) or no longer touches the passed object(keepColliding == false).`,
     })
 
     static shapeForwardComment = () => lm({
@@ -608,6 +660,16 @@ export class JRC {
     static shapeCenterYComment = () => lm({
         "de": "Y-Koordinate des Diagonalenschnittpunkts der BoundingBox des Objekts",
         "en": "Y coordinate of the diagonal intersection of the object's BoundingBox",
+    })
+
+    static shapeGetTopLeftXComment = () => lm({
+        "de": "Gibt die X-Koordinate der linken oberen Ecke des Objekts zurück. Wurde das Objekt gedreht, so wird die X-Koordinate der gedrehten Ecke zurückgegeben.",
+        "en": "Returns x-coordinate of object. If the object is rotated, the x-coordinate of the rotated corner is returned.",
+    })
+
+    static shapeGetTopLeftYComment = () => lm({
+        "de": "Gibt die Y-Koordinate der linken oberen Ecke des Objekts zurück. Wurde das Objekt gedreht, so wird die Y-Koordinate der gedrehten Ecke zurückgegeben.",
+        "en": "Returns y-coordinate of object. If the object is rotated, the y-coordinate of the rotated corner is returned.",
     })
 
     static shapeScaleFactorComment = () => lm({
@@ -642,11 +704,11 @@ export class JRC {
 
     static shapeDefineCenterRelativeComment = () => lm({
         "de": "Setzt fest, wo der 'Mittelpunkt' des Objekts liegen soll. Dabei bedeutet (XRel/YRel) = (0/0) die linke obere Ecke der Bounding Box des Objekts, (XRel/YRel) = (1/1) die rechte untere Ecke. Defaultwert ist (XRel/YRel) = (0.5/0.5), also der Diagonalenschnittpunkt der Bounding Box. Dieser Punkt wird als Drehpunkt der Methode rotate, als Zentrum der Methode Scale und als Referenzpunkt der Methode moveTo benutzt.\n\nVORSICHT: Diese Methode arbeitet nicht mehr korrekt, wenn das Objekt schon gedreht wurde!",
-        "en": "Definec center of object relative to it's bounding box. (0,0) means: center at top left oft boundingbox, (1/1) means: center at bottom right of bounding box. Beware: this method doesn't work as expected if object had been rotated.",
+        "en": "Define center of object relative to it's bounding box. (0,0) means: center at top left oft bounding box, (1/1) means: center at bottom right of bounding box. Beware: this method doesn't work as expected if object had been rotated.",
     })
 
     static shapeSetDefaultVisibilityComment = () => lm({
-        "de": "Setzt den Standardwert für das Attribut 'visible'. Dieser wird nachfolgend immer dann verwendet, wenn ein neues grafisches Objekt instanziert wird.",
+        "de": "Setzt den Standardwert für das Attribut 'visible'. Dieser wird nachfolgend immer dann verwendet, wenn ein neues grafisches Objekt instanziiert wird.",
         "en": "Sets default value for field 'visibility' for all subsequently instantiated graphic objects.",
     })
 
@@ -676,10 +738,10 @@ export class JRC {
     })
 
     static shapeReactToMouseEventsWhenInvisibleComment = () => lm({
-        'de': `Legt fest, ob das Objekt auf Mausevents (buttondown, mouse move, ...) reagiert, wenn es unsichtbar ist.`,
-        'en': `Defines whether object reacts to mouse events (buttondown, mouse move, ...) when it is invisible.`,
+        'de': `Legt fest, ob das Objekt auf Mausevents(buttondown, mouse move, ...) reagiert, wenn es unsichtbar ist.`,
+        'en': `Defines whether object reacts to mouse events(buttondown, mouse move, ...) when it is invisible.`,
     });
-    
+
 
     static shapeCollidesWithFillColorComment = () => lm({
         "de": "Gibt genau dann true zurück, wenn die Figur mit irgendeiner anderen Figur mit der angegebenen Füllfarbe überlappt.",
@@ -691,9 +753,14 @@ export class JRC {
         "en": "If this graphic object collides with any sprite with given imageIndex then this method returns the first one. Use imageIndex == -1 to search for ANY colliding Sprite.",
     })
 
-    static shapeGetCollidingShapesComment = () => lm({
+    static shapeGetCollidingShapesGroupComment = () => lm({
         "de": `Gibt alle Elemente der Group zurück, die mit diesem graphischen Objekt kollidieren.`,
         "en": `Returns each element of given Group whicht collide with this object.`,
+    })
+
+    static shapeGetCollidingShapesArrayListComment = () => lm({
+        "de": `Gibt ein Array mit allen Grafikobjekten der Liste zurück, die mit diesem Grafikobjekt kollidieren.`,
+        "en": `Returns an array containing all graphic objects of given list that collide with this object.`,
     })
 
     static shapeBringToFrontComment = () => lm({
@@ -707,7 +774,7 @@ export class JRC {
     })
 
     static shapeTintComment = () => lm({
-        "de": `Überzieht das Grafikobjekt mit der angegebenen Farbe. Diese Methode wirkt nur bei denjenigen Grafikobjekten, die die Methode tint unterstützen.`,
+        "de": `Überzieht das Grafikobjekt mit der angegebenen Farbe.Diese Methode wirkt nur bei denjenigen Grafikobjekten, die die Methode tint unterstützen.`,
         "en": `Sets tint color of this object.`,
     })
 
@@ -718,6 +785,11 @@ export class JRC {
     static fsGetFillColorComment = () => lm({
         "de": "Gibt die Füllfarbe dieses Objekts als Color-Objekt zurück.",
         "en": "Returns fill color of this object as a Color object.",
+    })
+
+    static fsGetFillColorAsIntComment = () => lm({
+        "de": "Gibt die Füllfarbe dieses Objekts als integer-Wert zurück.",
+        "en": "Returns fill color of this object as int value.",
     })
 
     static fsSetFillColorCommentInt = () => lm({
@@ -736,7 +808,7 @@ export class JRC {
     })
 
     static fsSetFillColorCommentIntDouble = () => lm({
-        "de": "Setzt die Füllfarbe des Objekts. Die Farbe wird als integer-Wert angegeben, der alpha-Wert (Durchsichtigkeit) als double-Wert. 0.0 bedeutet komplett durchsichtig, 1.0 bedeutet kompett undurchsichtig.\n Tipp: Schreibe die Farbe in der Form 0xffffff, dann zeigt die IDE ein kleines Farbquadrat, mit dem Du einen Color Picker öffnen kannst.",
+        "de": "Setzt die Füllfarbe des Objekts. Die Farbe wird als integer-Wert angegeben, der alpha-Wert (Durchsichtigkeit) als double-Wert. 0.0 bedeutet komplett durchsichtig, 1.0 bedeutet komplett undurchsichtig.\n Tipp: Schreibe die Farbe in der Form 0xffffff, dann zeigt die IDE ein kleines Farbquadrat, mit dem Du einen Color Picker öffnen kannst.",
         "en": "Set fill color from int value. Alpha-value is given as double value: 0.0 means completely transparent, 1.0 means completely opaque. \n Hint: If you write fillcolor as hex value like 0xffffff then the IDE shows a little color patch. Hover over it to open a color picker.",
     })
 
@@ -766,7 +838,7 @@ export class JRC {
     })
 
     static fsSetBorderColorCommentIntDouble = () => lm({
-        "de": "Setzt die Randfarbe des Objekts. Die Farbe wird als integer-Wert angegeben, der alpha-Wert (Durchsichtigkeit) als double-Wert. 0.0 bedeutet komplett durchsichtig, 1.0 bedeutet kompett undurchsichtig.\n Tipp: Schreibe die Farbe in der Form 0xffffff, dann zeigt die IDE ein kleines Farbquadrat, mit dem Du einen Color Picker öffnen kannst.",
+        "de": "Setzt die Randfarbe des Objekts. Die Farbe wird als integer-Wert angegeben, der alpha-Wert (Durchsichtigkeit) als double-Wert. 0.0 bedeutet komplett durchsichtig, 1.0 bedeutet komplett undurchsichtig.\n Tipp: Schreibe die Farbe in der Form 0xffffff, dann zeigt die IDE ein kleines Farbquadrat, mit dem Du einen Color Picker öffnen kannst.",
         "en": "Set border color as int value. Alpha-value is given as double value: 0.0 means completely transparent, 1.0 means completely opaque. \n Hint: If you write BorderColor as hex value like 0xffffff then the IDE shows a little color patch. Hover over it to open a color picker.",
     })
 
@@ -869,8 +941,8 @@ export class JRC {
     })
 
     static groupRenderAsStaticBitmapComment = () => lm({
-        "de": `Erstellt eine Bitmap (Textur) und zeichnet alle in der Gruppe enthaltenen Elemente darauf. Zeichnet ab diesem Zeitpunkt statt der enthaltenen Elemente nur noch die Bitmap (=> schneller!). Alle enthaltenen Elemente werden bei dieser Operation zerstört.`,
-        "en": `Creates a bitmap (texture) and draws all elements onto it. Then it uses this bitmap to draw to screen instead of the elements (=> faster!). All elements are destroyed afterwards.`,
+        "de": `Erstellt eine Bitmap(Textur) und zeichnet alle in der Gruppe enthaltenen Elemente darauf.Zeichnet ab diesem Zeitpunkt statt der enthaltenen Elemente nur noch die Bitmap(=> schneller!).Alle enthaltenen Elemente werden bei dieser Operation zerstört.`,
+        "en": `Creates a bitmap(texture) and draws all elements onto it.Then it uses this bitmap to draw to screen instead of the elements(=> faster!).All elements are destroyed afterwards.`,
     })
 
     static groupCopyComment = () => lm({
@@ -926,12 +998,12 @@ export class JRC {
     })
 
     static circleEmptyConstructorComment = () => lm({
-        "de": "Instanziert einen neuen Kreis mit Mittelpunkt (50, 50) und Radius 50.",
+        "de": "Instanziiert einen neuen Kreis mit Mittelpunkt (50, 50) und Radius 50.",
         "en": "Creates a new Circle object with center at (50, 50) and radius 50.",
     })
 
     static circleConstructorComment = () => lm({
-        "de": "Instanziert einen neuen Kreis. (mx, my) ist der Mittelpunt, r sein Radius.",
+        "de": "Instanziiert einen neuen Kreis. (mx, my) ist der Mittelpunkt, r sein Radius.",
         "en": "Creates a new Circle object with center at (mx, my) and given radius.",
     })
 
@@ -960,12 +1032,12 @@ export class JRC {
     })
 
     static ArcConstructorComment1 = () => lm({
-        "de": "Instanziert einen neuen Kreisbogen.",
+        "de": "Instanziiert einen neuen Kreisbogen.",
         "en": "Creates a new Arc.",
     })
 
     static ArcConstructorComment = () => lm({
-        "de": "Instanziert einen neuen Kreisbogen. (mx, my) ist der Mittelpunt, ri sein Innenradius, ra sein Außenradius. Der Kreisbogen wird von startAngle bis endAngle (beides in Grad) gegen den Uhrzeigersinn gezogen.",
+        "de": "Instanziiert einen neuen Kreisbogen. (mx, my) ist der Mittelpunkt, ri sein Innenradius, ra sein Außenradius. Der Kreisbogen wird von startAngle bis endAngle (beides in Grad) gegen den Uhrzeigersinn gezogen.",
         "en": "Creates a new Arc. (mx, my) is it's center, ri it's inner radius, ra it's outer radius. The arc will be drawn from startAngle up to endAngle (both in degrees) counterclockwise.",
     })
 
@@ -1023,12 +1095,12 @@ export class JRC {
     })
 
     static TextEmptyConstructorComment = () => lm({
-        "de": "Instanziert ein neues Textobjekt. Der Textanker (default: links oben) liegt bei (0, 0).",
+        "de": "Instanziiert ein neues Textobjekt. Der Textanker (default: links oben) liegt bei (0, 0).",
         "en": "Creates a new Text object. It's anchor (default: top left) is positioned at (0, 0).",
     })
 
     static TextConstructorComment1 = () => lm({
-        "de": "Instanziert ein neues Textobjekt. (x, y) sind die Koordinaten des Textankers (default: links oben), fontsize die Höhe des Textes in Pixeln.",
+        "de": "Instanziiert ein neues Textobjekt. (x, y) sind die Koordinaten des Textankers (default: links oben), fontsize die Höhe des Textes in Pixeln.",
         "en": "Creates a new Text object. (x, y) is it's anchor's position, fontSize it's height in pixels.",
     })
 
@@ -1159,8 +1231,8 @@ export class JRC {
     })
 
     static LocalDateTimeUntilComment = () => lm({
-        "de": "Gibt zurück, wie viele Tage (gerundet) zwischen den beiden Zeitpunkten liegen.",
-        "en": "",
+        "de": "Gibt zurück, wie viele ganze Tage vom Zeitpunkt dieses Objekts bis zum übergebenen Zeitpunkt vergehen. Liegt der übergebene Zeitpunkt früher, ist das Ergebnis negativ. Beispiel: LocalDateTime.of(2024, 6, 20, 12, 0, 0).until(LocalDateTime.of(2024, 6, 22, 11, 0, 0)) ergibt 1.",
+        "en": "Returns the number of complete days from this date-time until the given date-time (negative if the given date-time is earlier). Example: LocalDateTime.of(2024, 6, 20, 12, 0, 0).until(LocalDateTime.of(2024, 6, 22, 11, 0, 0)) returns 1.",
     })
 
     static LocalDateTimeGetYearComment = () => lm({
@@ -1193,6 +1265,61 @@ export class JRC {
         "en": "Second",
     })
 
+    static LocalDateTimeFormatComment = () => lm({
+        "de": `Gibt den Zeitpunkt als Zeichenkette im übergebenen Format zurück. Das Format wird wie bei der Java-Klasse SimpleDateFormat angegeben, z.B. ergibt "dd.MM.yyyy HH:mm:ss" die Zeichenkette "20.06.2024 12:15:25" und "EEEE, d. MMMM yyyy 'um' H:mm 'Uhr'" ergibt "Donnerstag, 20. Juni 2024 um 12:15 Uhr".  \n` +
+            `Wichtige Buchstaben: y Jahr, M Monat (MMM, MMMM: Monatsname), d Tag, E Wochentag (EEEE: ausgeschrieben), H Stunde (0-23), h Stunde (1-12), a AM/PM, m Minute, s Sekunde, S Millisekunde, w Kalenderwoche. ` +
+            `Text in einfachen Anführungszeichen wird unverändert ausgegeben.  \n` +
+            `Siehe https://docs.oracle.com/javase/8/docs/api/java/text/SimpleDateFormat.html`,
+        "en": `Returns this date-time as string in the given format. The format is given like in Java class SimpleDateFormat, e.g. "MM/dd/yyyy HH:mm:ss" gives "06/20/2024 12:15:25" and "EEEE, MMMM d, yyyy 'at' h:mm a" gives "Thursday, June 20, 2024 at 12:15 PM".  \n` +
+            `Important letters: y year, M month (MMM, MMMM: month name), d day, E day of week (EEEE: full name), H hour (0-23), h hour (1-12), a AM/PM, m minute, s second, S millisecond, w week of year. ` +
+            `Text in single quotes is output unchanged.  \n` +
+            `See https://docs.oracle.com/javase/8/docs/api/java/text/SimpleDateFormat.html`,
+    })
+
+    static LocalDateTimeFormatWithFormatterComment = () => lm({
+        "de": `Gibt den Zeitpunkt als Zeichenkette zurück, die vom übergebenen DateTimeFormatter erzeugt wird. Beispiel: ldt.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))`,
+        "en": `Returns this date-time as string formatted by the given DateTimeFormatter. Example: ldt.format(DateTimeFormatter.ofPattern("MM/dd/yyyy"))`,
+    })
+
+    static localDateTimeNullPointerException = () => lm({
+        "de": `Das übergebene LocalDateTime-Objekt ist null.`,
+        "en": `The given LocalDateTime object is null.`,
+    })
+
+    static datePatternNullPointerException = () => lm({
+        "de": `Das übergebene Datumsformat ist null.`,
+        "en": `The given date pattern is null.`,
+    })
+
+    static dateTimeFormatterNullPointerException = () => lm({
+        "de": `Der übergebene DateTimeFormatter ist null.`,
+        "en": `The given DateTimeFormatter is null.`,
+    })
+
+    /**
+     * class DateTimeFormatter
+     */
+    static DateTimeFormatterClassComment = () => lm({
+        "de": `Ein DateTimeFormatter-Objekt wandelt LocalDateTime-Objekte in Zeichenketten um. Erzeuge es mit DateTimeFormatter.ofPattern(...).`,
+        "en": `A DateTimeFormatter object converts LocalDateTime objects to strings. Create it with DateTimeFormatter.ofPattern(...).`,
+    })
+
+    static DateTimeFormatterOfPatternComment = () => lm({
+        "de": `Erzeugt einen DateTimeFormatter mit dem übergebenen Format, z.B. ergibt "dd.MM.yyyy HH:mm:ss" die Zeichenkette "20.06.2024 12:15:25" und "EEEE, d. MMMM uuuu" ergibt "Donnerstag, 20. Juni 2024".  \n` +
+            `Wichtige Buchstaben: y oder u Jahr, M Monat (MMM, MMMM: Monatsname), d Tag, E Wochentag (EEEE: ausgeschrieben), H Stunde (0-23), h Stunde (1-12), a AM/PM, m Minute, s Sekunde, SSS Millisekunden. ` +
+            `Text in einfachen Anführungszeichen wird unverändert ausgegeben, Teile in eckigen Klammern [...] sind optional.  \n` +
+            `Siehe https://docs.oracle.com/javase/8/docs/api/java/time/format/DateTimeFormatter.html`,
+        "en": `Creates a DateTimeFormatter using the given pattern, e.g. "MM/dd/yyyy HH:mm:ss" gives "06/20/2024 12:15:25" and "EEEE, MMMM d, uuuu" gives "Thursday, June 20, 2024".  \n` +
+            `Important letters: y or u year, M month (MMM, MMMM: month name), d day, E day of week (EEEE: full name), H hour (0-23), h hour (1-12), a AM/PM, m minute, s second, SSS milliseconds. ` +
+            `Text in single quotes is output unchanged, parts in square brackets [...] are optional.  \n` +
+            `See https://docs.oracle.com/javase/8/docs/api/java/time/format/DateTimeFormatter.html`,
+    })
+
+    static DateTimeFormatterFormatComment = () => lm({
+        "de": `Wandelt das übergebene LocalDateTime-Objekt mit diesem Format in eine Zeichenkette um.`,
+        "en": `Formats the given LocalDateTime object using this formatter.`,
+    })
+
 
     /**
      * Enum Alignment
@@ -1213,12 +1340,12 @@ export class JRC {
     })
 
     static SectorConstructorComment1 = () => lm({
-        "de": "Instanziert einen neuen Kreisbogen.",
+        "de": "Instanziiert einen neuen Kreisbogen.",
         "en": "Creates a new Sector. (mx, my) is it's center, ri it's inner radius, ra it's outer radius. The sector will be drawn from startAngle up to endAngle (both in degrees) counterclockwise.",
     })
 
     static SectorConstructorComment = () => lm({
-        "de": "Instanziert einen neuen Kreisbogen. (mx, my) ist der Mittelpunt, ri sein Innenradius, ra sein Außenradius. Der Kreisbogen wird von startAngle bis endAngle (beides in Grad) gegen den Uhrzeigersinn gezogen.",
+        "de": "Instanziiert einen neuen Kreisbogen. (mx, my) ist der Mittelpunkt, ri sein Innenradius, ra sein Außenradius. Der Kreisbogen wird von startAngle bis endAngle (beides in Grad) gegen den Uhrzeigersinn gezogen.",
         "en": "Creates a new Sector. (mx, my) is it's center, ri it's inner radius, ra it's outer radius. The sector will be drawn from startAngle up to endAngle (both in degrees) counterclockwise.",
     })
 
@@ -1282,22 +1409,22 @@ export class JRC {
     })
 
     static PolygonEmptyConstructorComment = () => lm({
-        "de": "Instanziert ein neues Polygon. Der Standardkonstruktor ohne Parameter instanziert ein regelmäßiges Sechseck. \nTipp: Es gibt auch Konstruktoren, denen man ein Array von Koordinaten bzw. einzelne Koordinaten übergeben kann!",
+        "de": "Instanziiert ein neues Polygon. Der Standardkonstruktor ohne Parameter instanziiert ein regelmäßiges Sechseck. \nTipp: Es gibt auch Konstruktoren, denen man ein Array von Koordinaten bzw. einzelne Koordinaten übergeben kann!",
         "en": "Creates a polygon. The parameterless constructor creates a regular hexagon. \nHint: There are constructors that take (an array of) coordinates.",
     })
 
     static PolygonConstructor1Comment = () => lm({
-        "de": "Instanziert ein neues Polygon. Die Punkte werden als Array von double-Werten der Form {x1, y1, x2, y2, ...} übergeben.",
+        "de": "Instanziiert ein neues Polygon. Die Punkte werden als Array von double-Werten der Form {x1, y1, x2, y2, ...} übergeben.",
         "en": "Creates a polygon. Points are given as array of double-values in this order: {x1, y1, x2, y2, ...}",
     })
 
     static PolygonConstructor2Comment = () => lm({
-        "de": "Instanziert ein neues Polygon. Die Punkte werden als double-Werte der Form x1, y1, x2, y2, ... übergeben.",
+        "de": "Instanziiert ein neues Polygon. Die Punkte werden als double-Werte der Form x1, y1, x2, y2, ... übergeben.",
         "en": "Creates a polygon. Points are given as double-values in this order: x1, y1, x2, y2, ...",
     })
 
     static PolygonConstructorShapeComment = () => lm({
-        "de": "Instanziert ein neues Polygon. Seine Punkte sind die Punkte des Hitpolygons der übergebenen Figur.",
+        "de": "Instanziiert ein neues Polygon. Seine Punkte sind die Punkte des Hitpolygons der übergebenen Figur.",
         "en": "Creates a polygon based on given shape's hitpolygon.",
     })
 
@@ -1338,7 +1465,7 @@ export class JRC {
     })
 
     static PolygonOpenComment = () => lm({
-        "de": "Öffnet das Polygon, indem des die Strecke zwischen erstem und letzem Punkt entfernt. Diese Methode hat bei gefüllten Polygonen keinen Effekt.",
+        "de": "Öffnet das Polygon, indem es die Strecke zwischen erstem und letztem Punkt entfernt. Diese Methode hat bei gefüllten Polygonen keinen Effekt.",
         "en": "Opens polygon by removing the line between first and last point. This method does nothing when polygon is filled.",
     })
 
@@ -1352,12 +1479,12 @@ export class JRC {
     })
 
     static EllipseEmptyConstructorComment = () => lm({
-        "de": "Instanziert einen neuen Ellipse mit Mittelpunkt (200, 100) und den Radien 100 und 50.",
+        "de": "Instanziiert einen neuen Ellipse mit Mittelpunkt (200, 100) und den Radien 100 und 50.",
         "en": "Creates a new ellipse object with center at (200, 100) and radii 100, 50.",
     })
 
     static EllipseConstructorComment = () => lm({
-        "de": "Instanziert eine neuen Ellipse. (mx, my) ist der Mittelpunt, rx ihr Radius in x-Richtung, ry ihr Radius in y-Richtung.",
+        "de": "Instanziiert eine neuen Ellipse. (mx, my) ist der Mittelpunkt, rx ihr Radius in x-Richtung, ry ihr Radius in y-Richtung.",
         "en": "Creates a new ellipse object with center at (mx, my) and given radii in rx, ry.",
     })
 
@@ -1395,17 +1522,17 @@ export class JRC {
     })
 
     static TurtleEmptyConstructorComment = () => lm({
-        "de": "Instanziert ein neues Turtle-Objekt ohne Punkte. Die Turtle blickt anfangs nach rechts. Am Ende des Streckenzugs wird eine 'Schildkröte' (kleines Dreieck) gezeichnet.",
+        "de": "Instanziiert ein neues Turtle-Objekt ohne Punkte. Die Turtle blickt anfangs nach rechts. Am Ende des Streckenzugs wird eine 'Schildkröte' (kleines Dreieck) gezeichnet.",
         "en": "Creates a new Turtle object without points/lines. Initially the turtle's viewing direction is to the right. A small red triangle shows the turtle's current position. ",
     })
 
     static TurtleConstructorComment1 = () => lm({
-        "de": "Instanziert ein neues Turtle-Objekt ohne Punkte. (x, y) is die Startposition der Turtle. Die Turtle blickt anfangs nach rechts. Am Ende des Streckenzugs wird eine 'Schildkröte' (kleines Dreieck) gezeichnet.",
+        "de": "Instanziiert ein neues Turtle-Objekt ohne Punkte. (x, y) is die Startposition der Turtle. Die Turtle blickt anfangs nach rechts. Am Ende des Streckenzugs wird eine 'Schildkröte' (kleines Dreieck) gezeichnet.",
         "en": "Creates a new Turtle object without points/lines at position (x, y). Initially the turtle's viewing direction is to the right. A small red triangle shows the turtle's current position. ",
     })
 
     static TurtleConstructorComment2 = () => lm({
-        "de": "Instanziert ein neues Turtle-Objekt ohne Punkte. (x, y) is die Startposition der Turtle. Die Turtle blickt anfangs nach rechts. Falls showTurtle == true wird am Ende des Streckenzugs eine 'Schildkröte' (kleines Dreieck) gezeichnet.",
+        "de": "Instanziiert ein neues Turtle-Objekt ohne Punkte. (x, y) is die Startposition der Turtle. Die Turtle blickt anfangs nach rechts. Falls showTurtle == true wird am Ende des Streckenzugs eine 'Schildkröte' (kleines Dreieck) gezeichnet.",
         "en": "Creates a new Turtle object without points/lines at position (x, y). Initially the turtle's viewing direction is to the right. If showTurtle == true a small red triangle shows the turtle's current position. ",
     })
 
@@ -1419,9 +1546,24 @@ export class JRC {
         "en": "Makes the turtle walk forward given length. While walking it draws a line with current BorderColor. Use setBorderColor(null) to get invisible lines.",
     })
 
+    static TurtleBackComment = () => lm({
+        "de": "Weist die Turtle an, die angegebene Länge rückwärts zu gehen, ohne ihre Blickrichtung zu ändern. Wirkt wie forward(-length).",
+        "en": "Makes the turtle walk backward given length without changing its heading. Same as forward(-length).",
+    })
+
     static TurtleTurnComment = () => lm({
         "de": "Bewirkt, dass sich die Turtle um den angegebenen Winkel (in Grad!) dreht, d.h. ihre Blickrichtung ändert. Ein positiver Winkel bewirkt eine Drehung gegen den Uhrzeigersinn. Diese Methode wirkt sich NICHT auf die bisher gezeichneten Strecken aus. Willst Du alles bisher Gezeichnete inklusive Turtle drehen, so nutze die Methode rotate.",
         "en": "Makes the turtle (NOT the lines drawn by it) turn counterclockwise by given angle in Degrees. If you want to rotate all lines drawn by the turtle, then use method rotate instead.",
+    })
+
+    static TurtleLeftComment = () => lm({
+        "de": "Dreht die Turtle um den angegebenen Winkel gegen den Uhrzeigersinn. Entspricht turn(angle).",
+        "en": "Turns the turtle counterclockwise by the given angle. Equivalent to turn(angle).",
+    })
+
+    static TurtleRightComment = () => lm({
+        "de": "Dreht die Turtle um den angegebenen Winkel im Uhrzeigersinn. Entspricht turn(-angle).",
+        "en": "Turns the turtle clockwise by the given angle. Equivalent to turn(-angle).",
     })
 
     static TurtlePenUpComment = () => lm({
@@ -1436,7 +1578,7 @@ export class JRC {
 
     static TurtleCloseAndFillComment = () => lm({
         "de": "closeAndFill == true bewirkt, dass das von der Turtlezeichnung umschlossene Gebiet gefüllt wird.",
-        "en": "If closeAndFill == true then the area surronded by the turtle's drawing is filled.",
+        "en": "If closeAndFill == true then the area surrounded by the turtle's drawing is filled.",
     })
 
     static TurtleShowTurtleComment = () => lm({
@@ -1474,6 +1616,26 @@ export class JRC {
         "en": "Makes Turtle walk to position (x, y).",
     })
 
+    static TurtleSetPosComment = () => lm({
+        "de": "Setzt die Turtle auf die Position (x, y), ohne eine Spur zu zeichnen.",
+        "en": "Moves the turtle to position (x, y) without drawing a line.",
+    })
+
+    static TurtleDotComment = () => lm({
+        "de": "Zeichnet an der aktuellen Position einen mit der Stiftfarbe gefüllten Kreis mit dem angegebenen Durchmesser.",
+        "en": "Draws a circle filled with the pen color at the current position using the given diameter.",
+    })
+
+    static TurtleStartPathComment = () => lm({
+        "de": "Startet an der aktuellen Turtleposition einen Pfad, der später mit fillPath() gefüllt werden kann.",
+        "en": "Starts a path at the turtle's current position that can later be filled with fillPath().",
+    })
+
+    static TurtleFillPathComment = () => lm({
+        "de": "Schließt den mit startPath() begonnenen Pfad und füllt die entstehende Figur mit der Füllfarbe.",
+        "en": "Closes the path started with startPath() and fills the resulting shape with the fill color.",
+    })
+
     static TurtleGetTurtleAngleComment = () => lm({
         "de": `Gibt den Blickwinkel der Turtle in Grad zurück.`,
         "en": `Returns turtle's viewing angle in degrees.`,
@@ -1500,8 +1662,8 @@ export class JRC {
     })
 
     static mouseListenerOnMouseMoveComment = () => lm({
-        "de": "Wird aufgerufen, wenn der Mauszeiger über dem Grafikbereich bewegt wird.",
-        "en": "This method gets called if user moves mouse.",
+        "de": "Wird aufgerufen, wenn der Mauszeiger über dem Grafikbereich bewegt wird. Wenn PointerLock aktiv ist, dann werden der Methode Delta-Koordinatenwerte übergeben, ansonsten die absolute Position innerhalb des Grafikbereichts.",
+        "en": "This method gets called if user moves mouse. If pointer lock is active then method receives delta coordinates, otherwise absolute position within graphic view.",
     })
 
     static mouseListenerOnMouseEnterComment = () => lm({
@@ -1523,12 +1685,12 @@ export class JRC {
     })
 
     static rectangleEmptyConstructorComment = () => lm({
-        "de": "Instanziert ein Retangle-Objekt mit Standardmaßen. Seine linke obere Ecke liegt bei (0/0). Breite und Höhe betragen jeweils 100. Die Rechteckseiten sind zunächst parallel zu den Koordinatenachsen.",
+        "de": "Instanziiert ein Rectangle-Objekt mit Standardmaßen. Seine linke obere Ecke liegt bei (0/0). Breite und Höhe betragen jeweils 100. Die Rechteckseiten sind zunächst parallel zu den Koordinatenachsen.",
         "en": "Instantiates a rectangle object with default geometry. It's left top edge is located at (0/0). Width and height are 100 each. Initial orientation is parallel to x- and y-axis."
     })
 
     static rectangleConstructorComment = () => lm({
-        "de": "Instanziert ein Retangle-Objekt. Seine linke obere Ecke liegt bei (top/left). Width ist seine Breite, height seine Höhe. Das Rechteck ist zunächst achsenparallel.",
+        "de": "Instanziiert ein Rectangle-Objekt. Seine linke obere Ecke liegt bei (top/left). Width ist seine Breite, height seine Höhe. Das Rechteck ist zunächst achsenparallel.",
         "en": "Instantiates a rectangle object with given width and height. It's left top edge is located at (top/left). Initial orientation is parallel to x- and y-axis."
     })
 
@@ -1571,12 +1733,12 @@ export class JRC {
     })
 
     static RoundedRectangleEmptyConstructorComment = () => lm({
-        "de": "Instanziert ein Retangle-Objekt mit Standardmaßen. Seine linke obere Ecke liegt bei (0/0). Breite und Höhe betragen jeweils 100. Die Rechteckseiten sind zunächst parallel zu den Koordinatenachsen.",
+        "de": "Instanziiert ein Rectangle-Objekt mit Standardmaßen. Seine linke obere Ecke liegt bei (0/0). Breite und Höhe betragen jeweils 100. Die Rechteckseiten sind zunächst parallel zu den Koordinatenachsen.",
         "en": "Instantiates a RoundedRectangle object with default geometry. It's left top edge is located at (0/0). Width and height are 100 each. Initial orientation is parallel to x- and y-axis."
     })
 
     static RoundedRectangleConstructorComment = () => lm({
-        "de": "Instanziert ein Retangle-Objekt. Seine linke obere Ecke liegt bei (top/left). Width ist seine Breite, height seine Höhe. Das Rechteck ist zunächst achsenparallel.",
+        "de": "Instanziiert ein Rectangle-Objekt. Seine linke obere Ecke liegt bei (top/left). Width ist seine Breite, height seine Höhe. Das Rechteck ist zunächst achsenparallel.",
         "en": "Instantiates a RoundedRectangle object with given width and height. It's left top edge is located at (top/left). Initial orientation is parallel to x- and y-axis."
     })
 
@@ -1676,7 +1838,7 @@ export class JRC {
     })
 
     static BitmapConstructorComment = () => lm({
-        "de": "Instanziert eine neue Bitmap. pointsX bzw. pointsY bezeichnet Anzahl der Bildpunkte in x bzw. y-Richtung, (left, top) sind die Koordinaten der linken oberen Ecke.",
+        "de": "Instanziiert eine neue Bitmap. pointsX bzw. pointsY bezeichnet Anzahl der Bildpunkte in x bzw. y-Richtung, (left, top) sind die Koordinaten der linken oberen Ecke.",
         "en": "Creates a new Bitmap. pointsX and pointsY are it's resolution, (left, top) is it's top-left corner.",
     })
 
@@ -1762,7 +1924,7 @@ export class JRC {
     })
 
     static spriteConstructorComment1 = () => lm({
-        "de": "Instanziert ein neues Sprite und stellt es an der Position (x, y) dar (== Diagonalenschnittpunkt der Boundingbox). SpriteLibrary ist ein Aufzählungstyp (enum). Gib einfach SpriteLibraryEntry gefolgt von einem Punkt ein, dann erhältst Du ein Auswahl von Bildern. Einen Überblick über die Bilder bekommst Du auch über den Menüpunkt Hilfe->Sprite-Bilderübersicht.",
+        "de": "Instanziiert ein neues Sprite und stellt es an der Position (x, y) dar (== Diagonalenschnittpunkt der Boundingbox). SpriteLibrary ist ein Aufzählungstyp (enum). Gib einfach SpriteLibraryEntry gefolgt von einem Punkt ein, dann erhältst Du ein Auswahl von Bildern. Einen Überblick über die Bilder bekommst Du auch über den Menüpunkt Hilfe->Sprite-Bilderübersicht.",
         "en": "Instantiate a new sprite object and move it to position (x,y) (== diagonal intersection of bounding box). SpriteLibrary is a enum. Just enter SpriteLibraryEntry followed by a dot to get a list of library identifiers. To view all sprite libraries got to Help->Sprite Libraries.",
     })
 
@@ -1801,13 +1963,18 @@ export class JRC {
         "en": "Mirrors tile in y-direction.",
     })
 
+    static spriteSpritesheetNotLoadedError = () => lm({
+        "de": "Die Bilder der SpriteLibrary konnten nicht geladen werden. Bitte lade die Seite neu.",
+        "en": "The images of the SpriteLibrary couldn't be loaded. Please reload the page.",
+    })
+
     static spriteShapeIsNullError = () => lm({
         "de": "Die übergebene Figur hat den Wert null.",
         "en": "Given shape is null.",
     })
 
     static spriteSetImageComment = () => lm({
-        "de": "Ändert das Bild des Sprites. SpriteLibraryEntry ist ein Auzählungstyp (enum). Gib einfach SpriteLibraryEntry gefolgt von einem Punkt ein, dann erhältst Du ein Auswahl von Bildern. Einen Überblick über die Bilder bekommst Du auch über den Menüpunkt Hilfe->Sprite-Bilderübersicht.",
+        "de": "Ändert das Bild des Sprites. SpriteLibraryEntry ist ein Aufzählungstyp (enum). Gib einfach SpriteLibraryEntry gefolgt von einem Punkt ein, dann erhältst Du ein Auswahl von Bildern. Einen Überblick über die Bilder bekommst Du auch über den Menüpunkt Hilfe->Sprite-Bilderübersicht.",
         "en": "sets the image of this sprite. SpriteLibrary is a enum. Just enter SpriteLibraryEntry followed by a dot to get a list of library identifiers. To view all sprite libraries got to Help->Sprite Libraries.",
     })
 
@@ -1883,7 +2050,7 @@ export class JRC {
 
     static spriteSpriteIsNoTiledSpriteError = () => lm({
         "de": "Das Sprite hat kein TileImage. Sie müssen es zuerst mit der Methode makeTiling in ein Kachel-Sprite umwandeln.",
-        "en": "This sprite has no tileImage as it had not beeen converted to a TileSprite via method 'makeTiling'.",
+        "en": "This sprite has no tileImage as it had not been converted to a TileSprite via method 'makeTiling'.",
     })
 
     static spriteGetPixelColorComment = () => lm({
@@ -1974,7 +2141,7 @@ export class JRC {
     })
 
     static collectionRemoveAllComment = () => lm({
-        "de": "Entnimnt der Liste alle Vorkommen aller Elemente der übergebenen Collection.",
+        "de": "Entnimmt der Liste alle Vorkommen aller Elemente der übergebenen Collection.",
         "en": "Removes from this list all of its elements that are contained in the specified collection.",
     })
 
@@ -1986,6 +2153,11 @@ export class JRC {
     static collectionAddAllNullPointerException = () => lm({
         "de": "addAll wurde mit null als Argument aufgerufen.",
         "en": "addAll had been called with null as argument.",
+    })
+
+    static arrayListConstructorNullPointerException = () => lm({
+        "de": "Der Konstruktor wurde mit null als Argument aufgerufen.",
+        "en": "The constructor had been called with null as argument.",
     })
 
     static collectionContainsAllNullPointerException = () => lm({
@@ -2002,12 +2174,12 @@ export class JRC {
      * List
      */
     static listAddElementComment = () => lm({
-        "de": "Fügt das angegebene Element an der angegebenen Position in die Liste ein. Alle nachfolgendne Elemente werden um eine Position nach hinten verschoben.",
+        "de": "Fügt das angegebene Element an der angegebenen Position in die Liste ein. Alle nachfolgende Elemente werden um eine Position nach hinten verschoben.",
         "en": "Inserts the specified element at the specified position in this list. Shifts the element currently at that position (if any) and any subsequent elements to the right (adds one to their indices).",
     })
 
     static listAddAllElementsComment = () => lm({
-        "de": "Fügt alle Elemente der übergebenen Collection an der angegebenen Position in die Liste ein. Alle nachfolgendne Elemente werden entsprechend nach hinten verschoben.",
+        "de": "Fügt alle Elemente der übergebenen Collection an der angegebenen Position in die Liste ein. Alle nachfolgende Elemente werden entsprechend nach hinten verschoben.",
         "en": "Inserts all of the elements in the specified collection into this list, starting at the specified position. Shifts the element currently at that position (if any) and any subsequent elements to the right (increases their indices). The new elements will appear in the list in the order that they are returned by the specified collection's iterator.",
     })
 
@@ -2046,13 +2218,23 @@ export class JRC {
     })
 
     static arrayListConstructorComment = () => lm({
-        "de": "Instanziert (d.h. erzeugt) eine neue, leere Liste.",
+        "de": "Instanziiert (d.h. erzeugt) eine neue, leere Liste.",
         "en": "Constructs an empty list.",
+    })
+
+    static arrayListConstructorComment1 = () => lm({
+        "de": "Instanziiert (d.h. erzeugt) eine neue Liste und fügt alle Elemente der übergebenen Collection hinzu.",
+        "en": "Constructs a new list and adds all elements from the specified collection.",
     })
 
     static arrayListIteratorComment = () => lm({
         "de": "Gibt ein Iterator-Objekt zurück, mit dem über alle Elemente der Liste in der gespeicherten Reihenfolge iteriert werden kann.",
         "en": "Returns an iterator over the elements in this list in proper sequence.",
+    })
+
+    static arrayListCloneComment = () => lm({
+        "de": "Erstellt eine flache Kopie der ArrayList.",
+        "en": "Creates a shallow copy of the ArrayList.",
     })
 
     static arrayListForeachComment = () => lm({
@@ -2064,7 +2246,7 @@ export class JRC {
      * Vector
      */
     static vectorConstructorComment = () => lm({
-        "de": "Instanziert (d.h. erzeugt) eine neue, leere Liste.",
+        "de": "Instanziiert (d.h. erzeugt) eine neue, leere Liste.",
         "en": "Constructs an empty list.",
     })
 
@@ -2072,7 +2254,7 @@ export class JRC {
         "de": "Gibt das erste Element der Liste zurück.",
         "en": "Returns the first element of this list.",
     })
-    
+
     static vectorLastElementComment = () => lm({
         "de": "Gibt das letzte Element der Liste zurück.",
         "en": "Returns the last element of this list.",
@@ -2153,7 +2335,7 @@ export class JRC {
     })
 
     static iteratorHasNextComment = () => lm({
-        "de": "Liefert true zurück falls es noch weitere Elemente gibt, die mit der Methoe next() abgerufen werden können.",
+        "de": "Liefert true zurück falls es noch weitere Elemente gibt, die mit der Methode next() abgerufen werden können.",
         "en": "Returns true if the iteration has more elements.",
     })
 
@@ -2480,7 +2662,7 @@ export class JRC {
     })
 
     static threadSetSpeedComment = () => lm({
-        "de": "Setzt die gewünschte Ausführungsgeschwindigkeit des Threads in Schritten/Sekunde. Werte <= 0 bewirken die Ausführung mit maximaler Geschwidigkeit.",
+        "de": "Setzt die gewünschte Ausführungsgeschwindigkeit des Threads in Schritten/Sekunde. Werte <= 0 bewirken die Ausführung mit maximaler Geschwindigkeit.",
         "en": "Sets speed of thread in steps/second. Values <= 0 mean 'maximum speed'.",
     })
 
@@ -2709,12 +2891,12 @@ export class JRC {
 
     static PAppletTRIANGLE_STRIPComment = () => lm({
         "de": "zeichne nachfolgend einen Triangle-Strip",
-        "en": "draw triangle-strip subesequently",
+        "en": "draw triangle-strip subsequently",
     })
 
     static PAppletTRIANGLE_FANComment = () => lm({
         "de": "zeichne nachfolgend einen Triangle-Fan",
-        "en": "draw triangle-fan subesequently",
+        "en": "draw triangle-fan subsequently",
     })
 
     static PAppletQUADSComment = () => lm({
@@ -3480,7 +3662,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static KaraConstructorComment = () => lm({
-        "de": "Instanziert ein neues Kara-Objekt.",
+        "de": "Instanziiert ein neues Kara-Objekt.",
         "en": "Creates a new Kara beatle.",
     })
 
@@ -3515,12 +3697,12 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static KaraTreeLeftComment = () => lm({
-        "de": "Gibt genau dann true zurück, wenn sich auf dem Feld unmmittelbar links von Kara ein Baumstumpf befindet.",
+        "de": "Gibt genau dann true zurück, wenn sich auf dem Feld unmittelbar links von Kara ein Baumstumpf befindet.",
         "en": "Returns true if and only if directly left of Kara there is a tree stump.",
     })
 
     static KaraTreeRightComment = () => lm({
-        "de": "Gibt genau dann true zurück, wenn sich auf dem Feld unmmittelbar rechts von Kara ein Baumstumpf befindet.",
+        "de": "Gibt genau dann true zurück, wenn sich auf dem Feld unmittelbar rechts von Kara ein Baumstumpf befindet.",
         "en": "Returns true if and only if directly right of Kara there is a tree stump.",
     })
 
@@ -3558,7 +3740,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static HamsterWorldConstructorComment = () => lm({
-        "de": "Instanziert eine neue JavaHamster-Welt"
+        "de": "Instanziiert eine neue JavaHamster-Welt"
     })
 
     static HamsterWorldGetBreiteComment = () => lm({
@@ -3598,7 +3780,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static HamsterConstructorComment = () => lm({
-        "de": "Instanziert ein neues Hamster-Objekt",
+        "de": "Instanziiert ein neues Hamster-Objekt",
         "en": "",
     })
 
@@ -3691,7 +3873,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static PositionConstructorComment = () => lm({
-        "de": "Instanziert eine neue Position den Komponenten x und y.",
+        "de": "Instanziiert eine neue Position den Komponenten x und y.",
         "en": "Creates a new Position object with components x and y",
     })
 
@@ -3705,7 +3887,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static BigIntegerConstructorComment = () => lm({
-        "de": "Instanziert ein neues BigInteger-Objekt.",
+        "de": "Instanziiert ein neues BigInteger-Objekt.",
         "en": "Creates a new BigInteger-object.",
     })
 
@@ -3720,12 +3902,12 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static BigIntegerDivideComment = () => lm({
-        "de": "Dividiert das BigInteger-Objekt durch das übergebene undd gibt ein neues BigInteger-Objekt zurück, dessen Wert der errechnete Quotient ist. Die Methode add ändert nicht das aktuelle BigInteger-Objekt!",
+        "de": "Dividiert das BigInteger-Objekt durch das übergebene und gibt ein neues BigInteger-Objekt zurück, dessen Wert der errechnete Quotient ist. Die Methode add ändert nicht das aktuelle BigInteger-Objekt!",
         "en": "Divides this BigInteger-object by given one and returns a NEW BigInteger-object whose value is the quotient of the two.",
     })
 
     static BigIntegerRemainderComment = () => lm({
-        "de": "Dividiert das BigInteger-Objekt durch das übergebene undd gibt ein neues BigInteger-Objekt zurück, dessen Wert der Rest der Division ist. Die Methode add ändert nicht das aktuelle BigInteger-Objekt!",
+        "de": "Dividiert das BigInteger-Objekt durch das übergebene und gibt ein neues BigInteger-Objekt zurück, dessen Wert der Rest der Division ist. Die Methode add ändert nicht das aktuelle BigInteger-Objekt!",
         "en": "Divides this BigInteger-object by given one and returns a NEW BigInteger-object whose value is the remainder of this division.",
     })
 
@@ -3822,12 +4004,12 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
 
     static Vector2RotateComment = () => lm({
         "de": "Rotiert das Vector2-Objekt um den angegebenen Winkel (in Grad) und gibt es zurück (für Method-Chaining!). Positive Winkel bedeuten eine Drehung ENTGEGEN dem Uhrzeigersinn.",
-        "en": "Rotates this Vector2-object by given angle (in degrees) and returns it for method chaining. Positve angles lead to COUNTERCLOCKWISE rotation.",
+        "en": "Rotates this Vector2-object by given angle (in degrees) and returns it for method chaining. Positive angles lead to COUNTERCLOCKWISE rotation.",
     })
 
     static Vector2RotatedByComment = () => lm({
         "de": "Gibt ein NEUES Vector2-Objekt zurück, das um den angegebenen Winkel (in Grad) gedreht ist. Positive Winkel bedeuten eine Drehung ENTGEGEN dem Uhrzeigersinn.",
-        "en": "Returns a NEW Vector2-object rotated by given angle (in degrees). Positve angles lead to COUNTERCLOCKWISE rotation.",
+        "en": "Returns a NEW Vector2-object rotated by given angle (in degrees). Positive angles lead to COUNTERCLOCKWISE rotation.",
     })
 
     static Vector2PlusComment = () => lm({
@@ -3848,6 +4030,16 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     static Vector2SubComment = () => lm({
         "de": "Subtrahiert den übergebenen Vektor von diesem und gibt diesen zurück (für Method-Chaining!). Diese Methode VERÄNDERT dieses Objekt!",
         "en": "Subtracts given vector from this one and returns this one. This Method ALTERS this object!",
+    })
+
+    static Vector2NormalizeComment = () => lm({
+        "de": "Normalisiert das Vector2-Objekt (d.h. es wird auf die Länge 1 gestreckt) und gibt es zurück (für Method-Chaining!). Diese Methode VERÄNDERT dieses Objekt!",
+        "en": "Normalizes this Vector2-object (that is: scales it to length 1) and returns it for method chaining. This Method ALTERS this object!",
+    })
+
+    static Vector2NormalizedComment = () => lm({
+        "de": "Gibt ein NEUES Vector2-Objekt zurück, das parallel zu diesem ist aber die Länge 1 besitzt.",
+        "en": "Returns a NEW Vector2-object parallel to this one but with length 1.",
     })
 
     static Vector2ScalarProductComment = () => lm({
@@ -4028,12 +4220,12 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
 
     static Vector3RotateComment = () => lm({
         "de": "Rotiert das Vector3-Objekt um den angegebenen Winkel (in Grad) und gibt es zurück (für Method-Chaining!). Positive Winkel bedeuten eine Drehung ENTGEGEN dem Uhrzeigersinn.",
-        "en": "Rotates this Vector3-object by given angle (in degrees) and returns it for method chaining. Positve angles lead to COUNTERCLOCKWISE rotation.",
+        "en": "Rotates this Vector3-object by given angle (in degrees) and returns it for method chaining. Positive angles lead to COUNTERCLOCKWISE rotation.",
     })
 
     static Vector3RotatedByComment = () => lm({
         "de": "Gibt ein NEUES Vector3-Objekt zurück, das um den angegebenen Winkel (in Grad) gedreht ist. Positive Winkel bedeuten eine Drehung ENTGEGEN dem Uhrzeigersinn.",
-        "en": "Returns a NEW Vector3-object rotated by given angle (in degrees). Positve angles lead to COUNTERCLOCKWISE rotation.",
+        "en": "Returns a NEW Vector3-object rotated by given angle (in degrees). Positive angles lead to COUNTERCLOCKWISE rotation.",
     })
 
     static Vector3PlusComment = () => lm({
@@ -4090,6 +4282,69 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
         "de": `Der Parameter ${direction} darf nicht null sein!`,
         "en": `The parameter ${direction} must not be null!`,
     })
+
+    /**
+     * Line3
+     */
+
+    static Line3ClassComment = () => lm({
+        'de': `Line3 repräsentiert eine Strecke im 3D-Raum, definiert durch einen Start- und Endpunkt vom Typ Vector3. Es ist ein mathematisches Hilfsmittel für geometrische Berechnungen, Raycasting und Schnittests, und kein direkt renderbares Objekt im Szenengraphen.`,
+        'en': `Line3 represents an analytical line segment in 3D space, defined by a start and end Vector3. It is a mathematical utility used for geometric calculations, raycasting, and intersection testing, rather than a renderable object in the scene graph.`
+    });
+    
+    static Line3ConstructorComment = () => lm({
+        'de': `Erstellt ein neues Line3-Objekt mit gegebenen Start- und Endpunkten.`,
+        'en': `Creates a new Line3 object with given start and end points.`
+    });
+
+    static Line3GetLengthComment = () => lm({
+        'de': `Gibt die Länge der Strecke zurück.`,
+        'en': `Returns the length of the line.`
+    });
+
+    static Line3CloneComment = () => lm({
+        'de': `Gibt eine identische Kopie dieses Line3-Objekts zurück.`,
+        'en': `Returns an identical copy of this Line3 object.`
+    });
+
+    static Line3ApplyMatrix4Comment = () => lm({
+        'de': ` Wendet eine 4x4-Matrix auf diese Linie an.`,
+        'en': `Applies a 4x4 matrix to this line.`
+    });
+
+    static Line3ClosestPointToComment = () => lm({
+        'de': `Gibt den Punkt auf der Linie zurück, der dem gegebenen Punkt am nächsten ist. ClampeToLine bestimmt, ob der zurückgegebene Punkt innerhalb der Strecke liegen muss oder ob er auch außerhalb der Endpunkte liegen darf.`,
+        'en': `Returns the point on the line that is closest to the given point. clampToLine determines whether the returned point must lie within the line segment or if it can also lie outside the endpoints.`
+    });
+    
+    static Line3DistanceToPointComment = () => lm({
+        'de': `Gibt den Abstand des gegebenen Punkts zur Linie zurück. ClampeToLine bestimmt, ob der Abstand zum nächsten Punkt auf der Strecke oder zur unendlich verlängerten Linie berechnet wird.`,
+        'en': `Returns the distance from the given point to the line. ClampToLine determines whether the distance is calculated to the nearest point on the line segment or to the infinitely extended line.`
+    });
+
+    static Line3ToStringComment = () => lm({
+        'de': `Gibt eine String-Repräsentation der Linie zurück.`,
+        'en': `Returns a string representation of the line.`
+    });
+
+    static Line3AtComment = () => lm({
+        'de': `Gibt den Punkt zurück, der sich bei einem bestimmten Parameter t auf der Linie befindet. t=0 entspricht dem Startpunkt, t=1 dem Endpunkt, und Werte außerhalb des Bereichs [0, 1] liegen entsprechend außerhalb der Strecke.`,
+        'en': `Returns the point at a given parameter t along the line. t=0 corresponds to the start point, t=1 to the end point, and values outside the range [0, 1] lie accordingly outside the line segment.`
+    });
+
+    static Line3StartComment = () => lm({
+        'de': `Gibt den Startpunkt der Linie zurück.`,
+        'en': `Returns the start point of the line.`
+    });
+
+    static Line3EndComment = () => lm({
+        'de': `Gibt den Endpunkt der Linie zurück.`,
+        'en': `Returns the end point of the line.`
+    });
+
+    /**
+     * Group3d
+     */
 
     static Group3dAddComment = () => lm({
         "de": `Fügt der Gruppe ein 3d-Objekt hinzu.`,
@@ -4173,8 +4428,8 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static SystemCurrentTimeMillisComment = () => lm({
-        "de": "Gibt die Anzahl der Millisekunden, die seit dem 01.01.1970 00:00:00 UTC vergangen sind, zurück.",
-        "en": "Milliseconds since 1970-01-01 00:00:00 UTC.",
+        "de": "Gibt die Anzahl der Millisekunden zurück, die seit dem Laden der Seite vergangen sind (anders als in Java nicht seit dem 01.01.1970, damit der Wert in einen int passt). Nach dem Verbinden mit einem WebSocket ist es die Zeit des Servers (modulo 2^31), die auf allen Clients gleich ist.",
+        "en": "Milliseconds since the page was loaded (unlike Java not since 1970-01-01, so that the value fits into an int). After connecting to a WebSocket it is the server's time (modulo 2^31), which is the same on all clients.",
     })
 
     static SystemNanoTimeComment = () => lm({
@@ -4208,6 +4463,21 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     static PrintStreamPrintlnComment2 = () => lm({
         "de": "Gibt einen Zeilenumbruch aus.",
         "en": "Prints a line break.",
+    })
+
+    static PrintStreamPrintfComment = () => lm({
+        "de": "Gibt eine formatierte Zeichenkette aus. Der Formatstring enthält Formatangaben wie %d (ganze Zahl), %.2f (Kommazahl mit 2 Nachkommastellen), %s (Zeichenkette), %10s (rechtsbündig in 10 Zeichen), %-10s (linksbündig), %n (Zeilenumbruch), %% (Prozentzeichen). Beispiel: System.out.printf(\"%s ist %d Jahre alt.%n\", \"Max\", 12)",
+        "en": "Prints a formatted string. The format string contains format specifiers like %d (integer), %.2f (floating point number with 2 fraction digits), %s (string), %10s (right-aligned in 10 characters), %-10s (left-aligned), %n (line break), %% (percent sign). Example: System.out.printf(\"%s is %d years old.%n\", \"Max\", 12)",
+    })
+
+    static IllegalFormatExceptionClassComment = () => lm({
+        "de": "Wird von String.format, String.formatted und System.out.printf geworfen, wenn der Formatstring fehlerhaft ist, eine Formatangabe nicht zum übergebenen Argument passt oder zu wenige Argumente übergeben wurden.",
+        "en": "Thrown by String.format, String.formatted and System.out.printf when the format string contains illegal syntax, a format specifier is incompatible with the given argument or too few arguments are given.",
+    })
+
+    static NumberFormatExceptionClassComment = () => lm({
+        "de": "Wird geworfen, um anzuzeigen, dass eine Zeichenkette nicht in einen numerischen Typ umgewandelt werden konnte, da sie kein gültiges Zahlenformat hat.",
+        "en": "Thrown to indicate that the application has attempted to convert a string to one of the numeric types, but that the string does not have the appropriate format.",
     })
 
     /**
@@ -4259,6 +4529,18 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     static SystemToolsGetNumberOfProcessorCoresComment = () => lm({
         "de": "Gibt die Anzahl der Prozessorkerne des Systems zurück.",
         "en": "Returns the number of logical processors available to run threads on the user's computer.",
+    })
+
+    static StartLoggingPrintOutputComment = () => lm({
+        "de": "Beginnt damit, ab diesem Zeitpunkt alle print-Ausgaben aufzuzeichnen. Sie können dann mittels SystemTools.getPrintLog() ausgewertet werden."
+    })
+
+    static StopLoggingPrintOutputComment = () => lm({
+        "de": "Beendet die Aufzeichnung der print-Ausgaben."
+    })
+
+    static GetPrintLogComment = () => lm({
+        "de": "Gibt die aufgezeichneten print-Ausgaben zurück."
     })
 
     static SystemToolsSetCallActMethodFrequency = () => lm({
@@ -4337,8 +4619,8 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static InputClassReadCharComment = () => lm({
-        "de": "Erwartet vom Benutzer die Eingabe eines Wertes vom Datentyp char",
-        "en": "Takes char-input from user.",
+        "de": "Schreibt die message in die Ausgabe und erwartet vom Benutzer dann die Eingabe eines Wertes vom Datentyp char",
+        "en": "Writes message to output and takes char-input from user.",
     })
 
     static InputWaitForKeyComment = () => lm({
@@ -4357,28 +4639,28 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static InputClassReadIntComment = () => lm({
-        "de": "Erwartet vom Benutzer die Eingabe eines Wertes vom Datentyp int",
-        "en": "Takes int-input from user.",
+        "de": "Schreibt die message in die Ausgabe und erwartet vom Benutzer dann die Eingabe eines Wertes vom Datentyp int",
+        "en": "Writes message to output and takes int-input from user.",
     })
 
     static InputClassReadDoubleComment = () => lm({
-        "de": "Erwartet vom Benutzer die Eingabe eines Wertes vom Datentyp double",
-        "en": "Takes double-input from user.",
+        "de": "Schreibt die message in die Ausgabe und erwartet vom Benutzer dann die Eingabe eines Wertes vom Datentyp double",
+        "en": "Writes message to output and takes double-input from user.",
     })
 
     static InputClassReadFloatComment = () => lm({
-        "de": "Erwartet vom Benutzer die Eingabe eines Wertes vom Datentyp float",
-        "en": "Takes float-input from user.",
+        "de": "Schreibt die message in die Ausgabe und erwartet vom Benutzer dann die Eingabe eines Wertes vom Datentyp float",
+        "en": "Writes message to output and takes float-input from user.",
     })
 
     static InputClassReadBooleanComment = () => lm({
-        "de": "Erwartet vom Benutzer die Eingabe eines Wertes vom Datentyp boolean",
-        "en": "Takes boolean-input from user.",
+        "de": "Schreibt die message in die Ausgabe und erwartet vom Benutzer dann die Eingabe eines Wertes vom Datentyp boolean",
+        "en": "Writes message to output and takes boolean-input from user.",
     })
 
     static InputClassReadStringComment = () => lm({
-        "de": "Erwartet vom Benutzer die Eingabe eines Wertes vom Datentyp String",
-        "en": "Takes String-input from user.",
+        "de": "Schreibt die message in die Ausgabe und erwartet vom Benutzer dann die Eingabe eines Wertes vom Datentyp String.",
+        "en": "Writes message to output and takes string-input from user.",
     })
 
     static InputClassBooleanError = () => lm({
@@ -4489,7 +4771,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static ButtonConstructorComment = () => lm({
-        "de": "Instanziert ein neues Button-Objekt. (x, y) sind die Koordinaten der linken oberen Ecke, fontsize die Höhe des Textes in Pixeln.",
+        "de": "Instanziiert ein neues Button-Objekt. (x, y) sind die Koordinaten der linken oberen Ecke, fontsize die Höhe des Textes in Pixeln.",
         "en": "Creates a new Button object. (x,y) is it's top left corner, fontsize the height of it's caption in pixels.",
     })
 
@@ -4513,7 +4795,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static CheckBoxConstructorComment = () => lm({
-        "de": "Instanziert ein neues CheckBox-Objekt. (x, y) sind die Koordinaten der linken oberen Ecke, fontsize die Höhe des Textes in Pixeln.",
+        "de": "Instanziiert ein neues CheckBox-Objekt. (x, y) sind die Koordinaten der linken oberen Ecke, fontsize die Höhe des Textes in Pixeln.",
         "en": "Creates a new CheckBox object. (x,y) is it's top left corner, fontsize the height of it's caption in pixels.",
     })
 
@@ -4548,7 +4830,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static RadiobuttonConstructorComment = () => lm({
-        "de": "Instanziert ein neues Radiobutton-Objekt. (x, y) sind die Koordinaten der linken oberen Ecke, fontsize die Höhe des Textes in Pixeln.",
+        "de": "Instanziiert ein neues Radiobutton-Objekt. (x, y) sind die Koordinaten der linken oberen Ecke, fontsize die Höhe des Textes in Pixeln.",
         "en": "Creates a new Radiobutton object. (x,y) is it's top left corner, fontsize the height of it's caption in pixels.",
     })
 
@@ -4563,13 +4845,13 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static RadiobuttonGetIndexOfSelectedRadiobuttonComment = () => lm({
-        "de": "Sind mehrere Radiobuttons mittels connectTo mit dieserm logisch verbunden, so ist genau einer davon selektiert. Diese Methode gibt den Index dieses selektierten Radiobuttons zurück.",
-        "en": "If threre are several radiobuttons grouped together via method connectTo then this method returns the selected radiobutton's index.",
+        "de": "Sind mehrere Radiobuttons mittels connectTo logisch verbunden, so ist genau einer davon selektiert. Diese Methode gibt den Index dieses selektierten Radiobuttons zurück.",
+        "en": "If there are several radiobuttons grouped together via method connectTo then this method returns the selected radiobutton's index.",
     })
 
     static RadiobuttonGetTextOfSelectedRadiobuttonComment = () => lm({
-        "de": "Sind mehrere Radiobuttons mittels connectTo mit dieserm logisch verbunden, so ist genau einer davon selektiert. Diese Methode gibt den Text dieses selektierten Radiobuttons zurück.",
-        "en": "If threre are several radiobuttons grouped together via method connectTo then this method returns the selected radiobutton's text.",
+        "de": "Sind mehrere Radiobuttons mittels connectTo logisch verbunden, so ist genau einer davon selektiert. Diese Methode gibt den Text dieses selektierten Radiobuttons zurück.",
+        "en": "If there are several radiobuttons grouped together via method connectTo then this method returns the selected radiobutton's text.",
     })
 
     static RadiobuttonSetIndexComment = () => lm({
@@ -4607,7 +4889,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static TextfieldConstructorComment = () => lm({
-        "de": "Instanziert ein neues TextField-Objekt. (x, y) sind die Koordinaten der linken oberen Ecke, fontsize die Höhe des Textes in Pixeln.",
+        "de": "Instanziiert ein neues TextField-Objekt. (x, y) sind die Koordinaten der linken oberen Ecke, fontsize die Höhe des Textes in Pixeln.",
         "en": "Creates a new Textfield. (x, y) is it's top left edge, fontsize it's text height in pixels.",
     })
 
@@ -4760,7 +5042,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static JsonElementGetAttributeIdentifiersException = () => lm({
-        "de": "Das Json-Element ist kein Objekt, daher kann diese Methode kein Array von Attributbzeichnern liefern.",
+        "de": "Das Json-Element ist kein Objekt, daher kann diese Methode kein Array von Attributbezeichnern liefern.",
         "en": "This json element is no object, therefore this method cannot return an array with field identifiers.",
     })
 
@@ -4810,7 +5092,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static HttpRequestConstructorComment = () => lm({
-        "de": "Instanziert ein neues HttpRequest-Objekt.",
+        "de": "Instanziiert ein neues HttpRequest-Objekt.",
         "en": "Creates a new HttpRequest-object.",
     })
 
@@ -4866,7 +5148,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
 
     static HttpResponseRequestComment = () => lm({
         "de": "Gibt das Request-Objekt zurück, das diesen Response zur Folge hatte.",
-        "en": "Returns the request-object whicht lead to this response.",
+        "en": "Returns the request-object which lead to this response.",
     })
 
     static HttpResponseHeadersComment = () => lm({
@@ -4886,7 +5168,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static HttpClientConstructorComment = () => lm({
-        "de": "Instanziert ein neues HttpClient-Objekt.",
+        "de": "Instanziiert ein neues HttpClient-Objekt.",
         "en": "Creates a new HttpClient-object.",
     })
 
@@ -4908,11 +5190,11 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
      */
     static WebSocketClassComment = () => lm({
         "de": "Ein Objekt der Klasse WebSocket kann Daten über das Internet senden und empfangen. Um die Klasse benutzen zu können, musst Du eine eigene Klasse schreiben, die die Klasse WebSocket erweitert und die Methoden onConnect, onMessage, onOtherClientConnected und onOtherClientDisconnected überschreibt.",
-        "en": "An Object of class WebSocket can send/receive data over the internet. To use this class you have to write your own class extending this one. By overwriting methods onConnect, onMessage, onOtherClientConnected and onOtherclientDisconnected you can react to these events.",
+        "en": "An Object of class WebSocket can send/receive data over the internet. To use this class you have to write your own class extending this one. By overwriting methods onConnect, onMessage, onOtherClientConnected and onOtherClientDisconnected you can react to these events.",
     })
 
     static WebSocketConstructorComment = () => lm({
-        "de": "Instanziert ein neues WebSocket-Objekt.",
+        "de": "Instanziiert ein neues WebSocket-Objekt.",
         "en": "Creates a new WebSocket object.",
     })
 
@@ -5006,7 +5288,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
 
     static WebSocketClientSetUserDataComment = () => lm({
         "de": "Mit dieser Methode kannst Du beliebige Objektreferenzen in diesem WebSocketClient-Objekt speichern. Den Schlüssel kannst Du dabei frei wählen und später nutzen, um den Wert durch die Methode getUserData wieder zu holen.",
-        "en": "This method lets you save arbitrary object references alongside this WebSocketClient-object. You may choose the key freely and use it later on to retreive the value by calling getUserData.",
+        "en": "This method lets you save arbitrary object references alongside this WebSocketClient-object. You may choose the key freely and use it later on to retrieve the value by calling getUserData.",
     })
 
     static WebSocketClientGetUserDataComment = () => lm({
@@ -5151,6 +5433,94 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     static linkedListIsEmptyError = () => lm({
         "de": "Die Liste ist leer, daher kann kein Element entnommen werden.",
         "en": "Empty list, therefore you can't remove an element from it.",
+    })
+
+    /**
+     * class PriorityQueue
+     */
+    static priorityQueueClassComment = () => lm({
+        "de": "Warteschlange, die ihre Elemente nach Priorität ordnet: Am Kopf steht immer das kleinste Element (gemäß der natürlichen Ordnung der Elemente oder gemäß dem Comparator, der dem Konstruktor übergeben wurde). Elemente gleicher Priorität werden in der Reihenfolge entnommen, in der sie eingefügt wurden. iterator(), toArray() und toString() liefern die Elemente in Prioritätsreihenfolge. null-Elemente sind nicht erlaubt.",
+        "en": "A queue that orders its elements by priority: its head is always the least element with respect to the elements' natural ordering or to the Comparator passed to the constructor. Elements of equal priority are retrieved in insertion order. iterator(), toArray() and toString() return the elements in priority order. null elements are not permitted.",
+    })
+
+    static priorityQueueConstructorComment = () => lm({
+        "de": "Erzeugt eine neue, leere PriorityQueue, die ihre Elemente nach ihrer natürlichen Ordnung anordnet. Die Elemente müssen dazu das Interface Comparable implementieren (String, Integer, Double, ... tun das bereits).",
+        "en": "Creates an empty PriorityQueue that orders its elements according to their natural ordering. The elements have to implement interface Comparable (String, Integer, Double, ... already do).",
+    })
+
+    static priorityQueueConstructorCollectionComment = () => lm({
+        "de": "Erzeugt eine neue PriorityQueue, die alle Elemente der übergebenen Collection enthält. Ist die Collection selbst eine PriorityQueue, so wird deren Comparator übernommen, ansonsten werden die Elemente nach ihrer natürlichen Ordnung angeordnet.",
+        "en": "Creates a PriorityQueue containing the elements of the specified collection. If the collection is a PriorityQueue itself, its comparator is used, otherwise the elements are ordered according to their natural ordering.",
+    })
+
+    static priorityQueueConstructorComparatorComment = () => lm({
+        "de": "Erzeugt eine neue, leere PriorityQueue, die ihre Elemente mithilfe des übergebenen Comparators anordnet. Am Kopf der Warteschlange steht das Element, das laut Comparator das kleinste ist.",
+        "en": "Creates an empty PriorityQueue that orders its elements according to the specified comparator. The head of the queue is the least element with respect to the comparator.",
+    })
+
+    static priorityQueueAddComment = () => lm({
+        "de": "Fügt das Element gemäß seiner Priorität in die Warteschlange ein und gibt true zurück. Elemente gleicher Priorität werden hinter den bereits vorhandenen eingeordnet.",
+        "en": "Inserts the specified element into this priority queue according to its priority and returns true. Elements of equal priority are placed behind the ones already present.",
+    })
+
+    static priorityQueuePeekComment = () => lm({
+        "de": "Gibt das Element mit der höchsten Priorität (d.h. das kleinste Element) zurück, ohne es zu entfernen. Gibt null zurück, wenn die Warteschlange leer ist.",
+        "en": "Retrieves, but does not remove, the head (i.e. the least element) of this queue, or returns null if this queue is empty.",
+    })
+
+    static priorityQueuePollComment = () => lm({
+        "de": "Entfernt das Element mit der höchsten Priorität (d.h. das kleinste Element) und gibt es zurück. Gibt null zurück, wenn die Warteschlange leer ist.",
+        "en": "Retrieves and removes the head (i.e. the least element) of this queue, or returns null if this queue is empty.",
+    })
+
+    static priorityQueueRemoveHeadComment = () => lm({
+        "de": "Entfernt das Element mit der höchsten Priorität (d.h. das kleinste Element) und gibt es zurück. Wirft eine NoSuchElementException, wenn die Warteschlange leer ist.",
+        "en": "Retrieves and removes the head (i.e. the least element) of this queue. Throws a NoSuchElementException if this queue is empty.",
+    })
+
+    static priorityQueueElementComment = () => lm({
+        "de": "Gibt das Element mit der höchsten Priorität (d.h. das kleinste Element) zurück, ohne es zu entfernen. Wirft eine NoSuchElementException, wenn die Warteschlange leer ist.",
+        "en": "Retrieves, but does not remove, the head (i.e. the least element) of this queue. Throws a NoSuchElementException if this queue is empty.",
+    })
+
+    static priorityQueueIteratorComment = () => lm({
+        "de": "Gibt einen Iterator zurück, der die Elemente in Prioritätsreihenfolge durchläuft (beginnend mit dem kleinsten Element).",
+        "en": "Returns an iterator over the elements in this queue in priority order (starting with the least element).",
+    })
+
+    static priorityQueueToArrayComment = () => lm({
+        "de": "Gibt ein Array zurück, das alle Elemente der Warteschlange in Prioritätsreihenfolge enthält.",
+        "en": "Returns an array containing all of the elements in this queue in priority order.",
+    })
+
+    static priorityQueueNullElementException = () => lm({
+        "de": "Eine PriorityQueue kann keine null-Elemente enthalten.",
+        "en": "A PriorityQueue can't contain null elements.",
+    })
+
+    static priorityQueueIsEmptyException = () => lm({
+        "de": "Die PriorityQueue ist leer, daher gibt es kein Element mit höchster Priorität.",
+        "en": "The PriorityQueue is empty, so there is no head element.",
+    })
+
+    static priorityQueueIteratorNoMoreElementsException = () => lm({
+        "de": "Der Iterator hat bereits alle Elemente der PriorityQueue geliefert.",
+        "en": "The iterator has already returned all elements of the PriorityQueue.",
+    })
+
+    static priorityQueueNotComparableException = (className: string) => lm({
+        "de": `Die Klasse ${className} implementiert nicht das Interface Comparable. Übergib dem Konstruktor der PriorityQueue einen Comparator oder lass die Klasse ${className} das Interface Comparable<${className}> implementieren.`,
+        "en": `Class ${className} doesn't implement interface Comparable. Pass a Comparator to the constructor of PriorityQueue or let class ${className} implement Comparable<${className}>.`,
+    })
+
+    static priorityQueueIncomparableTypesException = (className1: string, className2: string) => lm({
+        "de": `Objekte der Klassen ${className1} und ${className2} können nicht miteinander verglichen werden.`,
+        "en": `Objects of classes ${className1} and ${className2} can't be compared to each other.`,
+    })
+
+    static priorityQueueAddAllToItselfException = () => lm({
+        "de": "Eine PriorityQueue kann nicht zu sich selbst hinzugefügt werden.",
+        "en": "A PriorityQueue can't be added to itself.",
     })
 
     /**
@@ -5322,7 +5692,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
      * Mesh3d
      */
     static Mesh3dClassComment = () => lm({
-        "de": "Basisklasse für alle 3d-Meshes, d.h. Objekte, die aus Dreicken bestehen.",
+        "de": "Basisklasse für alle 3d-Meshes, d.h. Objekte, die aus Dreiecken bestehen.",
         "en": "Base class of all 3d meshes (objects consisting of triangles)",
     })
 
@@ -5331,7 +5701,7 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
      * GraphicsManager
      */
     static GraphicSystemNotAvailableError = (systemOld: string, systemNew: string) => lm({
-        "de": "Die Grafikausgabe ist schon in Gebrauch durch " + systemOld + ", daher kann das Graphiksystem " + systemNew + " nicht gestartet werden.",
+        "de": "Die Grafikausgabe ist schon in Gebrauch durch " + systemOld + ", daher kann das Grafiksystem " + systemNew + " nicht gestartet werden.",
         "en": "Graphic output is in use by " + systemOld + ", therefore it is not available for " + systemNew + ".",
     })
 
@@ -5497,22 +5867,22 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static robotEmptyConstructorComment = () => lm({
-        "de": `Instanziert ein neues Robot-Objekt. Der Roboter steht anfangs an der Stelle (1/1)'`,
+        "de": `Instanziiert ein neues Robot-Objekt. Der Roboter steht anfangs an der Stelle (1/1)'`,
         "en": `Creates a new Robot object. Start position is at (1, 1).`,
     })
 
     static robotConstructorStartXStartY = () => lm({
-        "de": `Instanziert ein neues Robot-Objekt. Der Roboter wird anfangs an die Stelle (startX/startY) gesetzt.`,
+        "de": `Instanziiert ein neues Robot-Objekt. Der Roboter wird anfangs an die Stelle (startX/startY) gesetzt.`,
         "en": `Creates a new Robot object. Start position is at (startX, startY).`,
     })
 
     static robotConstructorStartXStartYWorldXWorldY = () => lm({
-        "de": `Instanziert ein neues Robot-Objekt. Der Roboter wird anfangs an die Stelle (startX/startY) gesetzt. WorldX und WorldY sind die Ausmaße der Welt.`,
+        "de": `Instanziiert ein neues Robot-Objekt. Der Roboter wird anfangs an die Stelle (startX/startY) gesetzt. WorldX und WorldY sind die Ausmaße der Welt.`,
         "en": `Creates a new Robot object. Start position is at (startX, startY). WorldX and WorldY define the extent of the world.`,
     })
 
     static robotConstructorStartXStartYinitialWorld = () => lm({
-        "de": `Instanziert ein neues Robot-Objekt. Der Roboter wird anfangs an die Stelle (startX/startY) gesetzt. Wenn die RobotWorld noch nicht instanziert ist, wird sie auf Grundlage des Strings initialeWelt erstellt.`,
+        "de": `Instanziiert ein neues Robot-Objekt. Der Roboter wird anfangs an die Stelle (startX/startY) gesetzt. Wenn die RobotWorld noch nicht instanziiert ist, wird sie auf Grundlage des Strings initialeWelt erstellt.`,
         "en": `Creates a new Robot object. Start position is at (startX, startY). World is generated from string initialWorld.`,
     })
 
@@ -5740,11 +6110,11 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
     static robotWorldConstructorWorldXWorldY = () => lm({
-        "de": `Instanziert eine neue Robot-Welt`,
+        "de": `Instanziiert eine neue Robot-Welt`,
     })
 
     static robotWorldConstructorInitialWorld = () => lm({
-        "de": `Instanziert eine neue Robot-Welt`,
+        "de": `Instanziiert eine neue Robot-Welt`,
     })
 
     static robotWorldSetzeMaximalHoehe = () => lm({
@@ -5794,6 +6164,11 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     static textureNotFoundError = (textureIdentifier: string, index: number) => lm({
         "de": `Die Textur mit Identifier ${textureIdentifier} und Index ${index} konnte nicht gefunden werden.`,
         "en": `Can't find texture with identifier ${textureIdentifier} and index ${index}.`,
+    })
+
+    static canvasContext2dNotAvailableError = () => lm({
+        "de": `Der Canvas-Context 2d ist nicht verfügbar.`,
+        "en": `Canvas context 2d is not available.`,
     })
 
     /**
@@ -6056,12 +6431,12 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
         "de": `Erzeugt aus den Werten für Rot, Grün und Blau (jeweils zwischen 0 und 255) ein Color-Objekt.`,
         "en": `Creates a Color object from red, green and blue value. Values between 0 and 255.`,
     })
-    
+
     static ColorConstructorFromRGB = () => lm({
         "de": `Erzeugt aus den Werten für Rot, Grün und Blau (jeweils zwischen 0 und 255) ein Color-Objekt.`,
         "en": `Creates a Color object from red, green and blue value. Values between 0 and 255.`,
     })
-    
+
     static ColorFromRGBA = () => lm({
         "de": `Erzeugt aus den Werten für Rot, Grün, Blau (jeweils zwischen 0 und 255) und Alpha (zwischen 0 und 1) ein Color-Objekt.`,
         "en": `Creates a Color object from red, green, blue (0...255) and alpha (0 - 1) value.`,
@@ -6122,10 +6497,1314 @@ rectMode(RADIUS) also uses the first two parameters as the x- and y-coordinates 
     })
 
 
+    /**
+     * Object3dBatch
+     */
+    static Object3dBatchClassComment = () => lm({
+        "de": `Eine Sammlung von 3d-Objekten, mit einheitlicher Form und Textur, die sehr schnell gerendert werden können.`,
+        "en": `A collection of 3d-objects with same shape and texture, that can be rendered very fast.`,
+        "fr": `Une collection d'objets 3D avec la même forme et la même texture, qui peuvent être rendus très rapidement.`,
+    })
 
+
+    static Object3dBatchConstructorComment = () => lm({
+        "de": `Erzeugt ein neues Object3dBatch-Objekt mit der Form und Textur der angegebenen Vorlage. MaxInstanceCount ist die maximale Anzahl gleichartiger Objekte, die mit der gegebenen Vorlage erzeugt wereden sollen.`,
+        "en": `Creates a new Object3dBatch object with the shape and texture of the given template. MaxInstanceCount is the maximum number of similar objects that should be created with the given template.`,
+        "fr": `Crée un nouvel objet Object3dBatch avec la forme et la texture du modèle donné. MaxInstanceCount est le nombre maximum d'objets similaires qui doivent être créés avec le modèle donné.`,
+    });
+
+    static BatchedObject3dClassComment = () => lm({
+        "de": `Ein einzelnes Objekt, das Teil eines Object3dBatch ist.`,
+        "en": `A single object that is part of an Object3dBatch.`,
+        "fr": `Un seul objet qui fait partie d'un Object3dBatch.`,
+    });
+
+    static Object3dBatchCreateInstanceComment = () => lm({
+        "de": `Erzeugt eine neue Instanz eines BatchedObject3d.`,
+        "en": `Creates a new instance of a BatchedObject3d.`,
+        "fr": `Crée une nouvelle instance d'un BatchedObject3d.`,
+    });
+
+    static Object3dBatchSetOpacityComment = () => lm({
+        "de": `Setzt die Durchsichtigkeit (Alpha-Wert) aller Objekte in diesem Object3dBatch. Wert zwischen 0 und 1.`,
+        "en": `Sets the opacity (alpha value) of all objects in this Object3dBatch. Value between 0 and 1.`,
+        "fr": `Définit l'opacité (valeur alpha) de tous les objets de cet Object3dBatch. Valeur entre 0 et 1.`,
+    });
     
+    /**
+     * Arrays
+     */
 
+    static ArraysClassComment = () => lm({
+        "de": `Hilfsklasse für Arrays`,
+        "en": `Helper class for arrays`,
+        "fr": `Classe d'aide pour les tableaux`,
+    })
+
+    static ArraysClassAsListComment = () => lm({
+        "de": `Gibt das Array als Liste zurück.`,
+        "en": `Returns the array as a list.`,
+        "fr": `Renvoie le tableau sous forme de liste.`,
+    })
+
+    /**
+     * Executable
+     */
+    static executableInterfaceComment = () => lm({
+        "en": "Executable is a functional interface that can be used to implement any generic block of code.",
+        "de": "Executable ist ein funktionales Interface, das verwendet werden kann, um einen beliebigen generischen Codeblock zu implementieren.",
+    })
+
+
+
+    static visualDebuggerClassComment = () => lm({
+        "de": "Konfiguriert den visuellen Debugger (Reiter \"Visualisiert\" im Debugger) durch Verkettung von Methodenaufrufen, z. B.\n" +
+            "VisualDebugger.setType(VisualDebugger.arrayType).setArrayExpression(\"zahlen\").addIndexExpressions(\"i\", \"j\");\n" +
+            "oder VisualDebugger.setType(VisualDebugger.objectType).setStartObjectExpression(\"liste\").addReferenceExpression(\"aktuell\");\n" +
+            "oder VisualDebugger.setType(VisualDebugger.adjacencyMatrixType).setArrayExpression(\"adjazenz\").setNodeNames(staedte);\n" +
+            "Den Aufruf für die aktuelle Konfiguration kopiert der Button \"copy\" des visuellen Debuggers in die Zwischenablage. Die Aufrufe halten das Programm nicht an.",
+        "en": "Configures the visual debugger (tab \"Visualized\" of the debugger) by method chaining, e.g.\n" +
+            "VisualDebugger.setType(VisualDebugger.arrayType).setArrayExpression(\"numbers\").addIndexExpressions(\"i\", \"j\");\n" +
+            "or VisualDebugger.setType(VisualDebugger.objectType).setStartObjectExpression(\"list\").addReferenceExpression(\"current\");\n" +
+            "or VisualDebugger.setType(VisualDebugger.adjacencyMatrixType).setArrayExpression(\"adjacency\").setNodeNames(cities);\n" +
+            "Button \"copy\" of the visual debugger copies the calls for the current configuration to the clipboard. The calls don't pause the program.",
+    })
+
+    static visualDebuggerArrayTypeComment = () => lm({
+        "de": "Visualisierungstyp \"Array\" (Array mit Indizes und Zwischenwerten), siehe VisualDebugger.setType.",
+        "en": "Visualizer type \"array\" (array with indices and temporary values), see VisualDebugger.setType.",
+    })
+
+    static visualDebuggerObjectTypeComment = () => lm({
+        "de": "Visualisierungstyp \"Objektgraph\" (Objekte ab einem Startobjekt und Referenzen darauf), siehe VisualDebugger.setType.",
+        "en": "Visualizer type \"object graph\" (objects reachable from a start object, references to them), see VisualDebugger.setType.",
+    })
+
+    static visualDebuggerAdjacencyMatrixTypeComment = () => lm({
+        "de": "Visualisierungstyp \"Adjazenzmatrix\" (Graph, gegeben durch seine Adjazenzmatrix), siehe VisualDebugger.setType. " +
+            "Die Matrix legt man mit setArrayExpression oder setArray fest: Eine Kante von Knoten i zu Knoten j gibt es, wenn matrix[i][j] " +
+            "nicht 0, false, unendlich, NaN, Integer.MAX_VALUE oder Long.MAX_VALUE ist; der Wert ist das Gewicht der Kante.",
+        "en": "Visualizer type \"adjacency matrix\" (graph given by its adjacency matrix), see VisualDebugger.setType. " +
+            "The matrix is set with setArrayExpression or setArray: there's an edge from node i to node j if matrix[i][j] is not 0, false, " +
+            "infinity, NaN, Integer.MAX_VALUE or Long.MAX_VALUE; the value is the weight of the edge.",
+    })
+
+    static #visualDebuggerChaining = () => lm({
+        "de": " Gibt null zurück, damit weitere Methoden angehängt werden können: VisualDebugger.setType(...).setArrayExpression(...)...",
+        "en": " Returns null so that further methods can be chained: VisualDebugger.setType(...).setArrayExpression(...)...",
+    })
+
+    static #visualDebuggerArrayOnly = () => lm({
+        "de": " Nur beim Visualisierungstyp VisualDebugger.arrayType möglich, sonst wird eine IllegalStateException geworfen.",
+        "en": " Only possible with visualizer type VisualDebugger.arrayType, otherwise an IllegalStateException is thrown.",
+    })
+
+    static #visualDebuggerArrayOrMatrixOnly = () => lm({
+        "de": " Nur bei den Visualisierungstypen VisualDebugger.arrayType und VisualDebugger.adjacencyMatrixType möglich, sonst wird eine IllegalStateException geworfen.",
+        "en": " Only possible with visualizer types VisualDebugger.arrayType and VisualDebugger.adjacencyMatrixType, otherwise an IllegalStateException is thrown.",
+    })
+
+    static #visualDebuggerMatrixOnly = () => lm({
+        "de": " Nur beim Visualisierungstyp VisualDebugger.adjacencyMatrixType möglich, sonst wird eine IllegalStateException geworfen.",
+        "en": " Only possible with visualizer type VisualDebugger.adjacencyMatrixType, otherwise an IllegalStateException is thrown.",
+    })
+
+    static #visualDebuggerObjectsOnly = () => lm({
+        "de": " Nur beim Visualisierungstyp VisualDebugger.objectType möglich, sonst wird eine IllegalStateException geworfen.",
+        "en": " Only possible with visualizer type VisualDebugger.objectType, otherwise an IllegalStateException is thrown.",
+    })
+
+    static visualDebuggerSetTypeComment = () => lm({
+        "de": "Beginnt eine neue Konfiguration des visuellen Debuggers mit dem Visualisierungstyp VisualDebugger.arrayType, VisualDebugger.objectType " +
+            "oder VisualDebugger.adjacencyMatrixType (ohne Datenquellen).",
+        "en": "Starts a new configuration of the visual debugger with visualizer type VisualDebugger.arrayType, VisualDebugger.objectType " +
+            "or VisualDebugger.adjacencyMatrixType (without datasources).",
+    }) + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerSetArrayExpressionComment = () => lm({
+        "de": "Legt den Ausdruck fest, dessen Wert (Array oder Liste, bei einer Adjazenzmatrix ein zweidimensionales Array bzw. eine Liste von Listen) dargestellt wird, z. B. \"zahlen\".",
+        "en": "Sets the expression whose value (array or list, with an adjacency matrix a two-dimensional array or a list of lists) is shown, e.g. \"numbers\".",
+    }) + JRC.#visualDebuggerArrayOrMatrixOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerSetArrayComment = () => lm({
+        "de": "Legt das dargestellte Array (bzw. die Adjazenzmatrix) direkt fest (statt durch einen Ausdruck). Ist der Wert kein Array, wird eine IllegalArgumentException geworfen.",
+        "en": "Sets the array (resp. the adjacency matrix) that is shown directly (instead of by an expression). If the value is no array, an IllegalArgumentException is thrown.",
+    }) + JRC.#visualDebuggerArrayOrMatrixOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerAddIndexExpressionsComment = () => lm({
+        "de": "Fügt Indizes hinzu, die am Array angezeigt werden, z. B. addIndexExpressions(\"i\", \"j\").",
+        "en": "Adds indices which are shown at the array, e.g. addIndexExpressions(\"i\", \"j\").",
+    }) + JRC.#visualDebuggerArrayOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerAddIndexExpressionComment = () => lm({
+        "de": "Fügt einen Index hinzu (oder ändert seine Dimension). Dimension 1: erster Index (Zeile), 2: zweiter Index (Spalte) eines zweidimensionalen Arrays.",
+        "en": "Adds an index (or changes its dimension). Dimension 1: first index (row), 2: second index (column) of a two-dimensional array.",
+    }) + JRC.#visualDebuggerArrayOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerAddTempValueExpressionsComment = () => lm({
+        "de": "Fügt Zwischenwerte hinzu, die neben dem Array angezeigt werden, z. B. addTempValueExpressions(\"temp\").",
+        "en": "Adds temporary values which are shown next to the array, e.g. addTempValueExpressions(\"temp\").",
+    }) + JRC.#visualDebuggerArrayOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerSetStartObjectExpressionComment = () => lm({
+        "de": "Legt den Ausdruck des Startobjekts fest, z. B. \"liste\": Der Objektgraph zeigt die Objekte, die von ihm aus erreichbar sind.",
+        "en": "Sets the expression of the start object, e.g. \"list\": the object graph shows the objects that are reachable from it.",
+    }) + JRC.#visualDebuggerObjectsOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerSetStartObjectComment = () => lm({
+        "de": "Legt das Startobjekt direkt fest (statt durch einen Ausdruck). Bei null oder einem Array wird eine IllegalArgumentException geworfen.",
+        "en": "Sets the start object directly (instead of by an expression). null or an array cause an IllegalArgumentException.",
+    }) + JRC.#visualDebuggerObjectsOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerAddReferenceExpressionComment = () => lm({
+        "de": "Fügt eine Referenz hinzu, z. B. \"aktuell\": Sie wird als Pfeil auf das Objekt dargestellt, auf das der Ausdruck verweist.",
+        "en": "Adds a reference, e.g. \"current\": it is shown as arrow to the object which the expression refers to.",
+    }) + JRC.#visualDebuggerObjectsOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerSetMaxDepthComment = () => lm({
+        "de": "Legt fest, wie weit der Objektgraph vom Startobjekt und den Referenzen aus verfolgt wird (0: nur diese Objekte selbst; Standard: unbegrenzt). " +
+            "Bei einem Wert < 0 wird eine IllegalArgumentException geworfen.",
+        "en": "Sets how far the object graph is followed from the start object and the references (0: only these objects themselves; default: unlimited). " +
+            "A value < 0 causes an IllegalArgumentException.",
+    }) + JRC.#visualDebuggerObjectsOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerSetNodeNamesComment = () => lm({
+        "de": "Legt die Namen der Knoten der Adjazenzmatrix fest: names[i] ist der Name von Knoten i (statt seines Index). Bei null wird eine IllegalArgumentException geworfen.",
+        "en": "Sets the names of the nodes of the adjacency matrix: names[i] is the name of node i (instead of its index). null causes an IllegalArgumentException.",
+    }) + JRC.#visualDebuggerMatrixOnly() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerCornerComment = () => lm({
+        "de": "Ecke eines Objekts, siehe VisualDebugger.addObjectRibbon.",
+        "en": "Corner of an object, see VisualDebugger.addObjectRibbon.",
+    })
+
+    static #visualDebuggerObjectMark = () => lm({
+        "de": " Ist das Objekt null, geschieht nichts.",
+        "en": " If the object is null, nothing happens.",
+    })
+
+    static #visualDebuggerMarkRemoved = () => lm({
+        "de": " Die Markierung bleibt, bis sie entfernt wird oder das nächste Programm startet.",
+        "en": " The mark stays until it is removed or the next program starts.",
+    })
+
+    static #visualDebuggerElementRange = () => lm({
+        "de": " mit den Indizes von indexFrom bis indexTo (jeweils einschließlich). Indizes außerhalb des Arrays werden ignoriert. " +
+            "Bei zweidimensionalen Arrays sind die Elemente ganze Zeilen, bei einer Adjazenzmatrix die Knoten.",
+        "en": " with indices from indexFrom to indexTo (both inclusive). Indices outside of the array are ignored. " +
+            "The elements of two-dimensional arrays are whole rows, those of an adjacency matrix the nodes.",
+    })
+
+    static visualDebuggerSetObjectBorderComment = () => lm({
+        "de": "Zeichnet das Objekt im Objektgraphen mit einem dicken Rand in der angegebenen Farbe, z. B. setObjectBorder(knoten, 0xff0000).",
+        "en": "Draws the object in the object graph with a thick border in the given color, e.g. setObjectBorder(node, 0xff0000).",
+    }) + JRC.#visualDebuggerMarkRemoved() + JRC.#visualDebuggerObjectMark() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerAddObjectRibbonComment = () => lm({
+        "de": "Zeichnet im Objektgraphen einen schrägen farbigen Streifen über eine Ecke des Objekts, z. B. addObjectRibbon(knoten, 0xff0000, VisualDebugger.topLeft). " +
+            "Mögliche Ecken: VisualDebugger.topLeft, topRight, bottomLeft und bottomRight. Jede Ecke kann einen Streifen haben.",
+        "en": "Draws a diagonal colored ribbon across a corner of the object in the object graph, e.g. addObjectRibbon(node, 0xff0000, VisualDebugger.topLeft). " +
+            "Possible corners: VisualDebugger.topLeft, topRight, bottomLeft and bottomRight. Each corner may have one ribbon.",
+    }) + JRC.#visualDebuggerMarkRemoved() + JRC.#visualDebuggerObjectMark() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerRemoveObjectBorderComment = () => lm({
+        "de": "Entfernt den mit setObjectBorder gesetzten Rand des Objekts.",
+        "en": "Removes the border of the object set by setObjectBorder.",
+    }) + JRC.#visualDebuggerObjectMark() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerRemoveObjectRibbonComment = () => lm({
+        "de": "Entfernt den mit addObjectRibbon gesetzten Streifen an der angegebenen Ecke des Objekts.",
+        "en": "Removes the ribbon set by addObjectRibbon from the given corner of the object.",
+    }) + JRC.#visualDebuggerObjectMark() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerSetArrayElementsBorderComment = () => lm({
+        "de": "Zeichnet einen dicken farbigen Rand um die Elemente des dargestellten Arrays",
+        "en": "Draws a thick colored border around the elements of the array shown",
+    }) + JRC.#visualDebuggerElementRange() + JRC.#visualDebuggerMarkRemoved() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerFillArrayElementsComment = () => lm({
+        "de": "Setzt die Hintergrundfarbe der Elemente des dargestellten Arrays",
+        "en": "Sets the background color of the elements of the array shown",
+    }) + JRC.#visualDebuggerElementRange() + JRC.#visualDebuggerMarkRemoved() + JRC.#visualDebuggerChaining()
+
+    static #visualDebuggerCell = () => lm({
+        "de": " in Zeile index1 und Spalte index2 des dargestellten zweidimensionalen Arrays. Indizes außerhalb des Arrays werden ignoriert. " +
+            "Bei einer Adjazenzmatrix ist das Element die Kante von Knoten index1 zu Knoten index2: Der Rand färbt ihre Linie, die Hintergrundfarbe ihr Gewicht.",
+        "en": " in row index1 and column index2 of the two-dimensional array shown. Indices outside of the array are ignored. " +
+            "With an adjacency matrix the element is the edge from node index1 to node index2: the border colors its line, the background color its weight.",
+    })
+
+    static visualDebuggerSetArrayElementsBorder2DComment = () => lm({
+        "de": "Zeichnet einen dicken farbigen Rand um das Element",
+        "en": "Draws a thick colored border around the element",
+    }) + JRC.#visualDebuggerCell() + JRC.#visualDebuggerMarkRemoved() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerFillArrayElements2DComment = () => lm({
+        "de": "Setzt die Hintergrundfarbe des Elements",
+        "en": "Sets the background color of the element",
+    }) + JRC.#visualDebuggerCell() + JRC.#visualDebuggerMarkRemoved() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerRemoveBorderFromArrayElements2DComment = () => lm({
+        "de": "Entfernt den mit setArrayElementsBorder2D oder setArrayElementsBorder gesetzten Rand des Elements",
+        "en": "Removes the border set by setArrayElementsBorder2D or setArrayElementsBorder from the element",
+    }) + JRC.#visualDebuggerCell() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerRemoveFillFromArrayElements2DComment = () => lm({
+        "de": "Entfernt die mit fillArrayElements2D oder fillArrayElements gesetzte Hintergrundfarbe des Elements",
+        "en": "Removes the background color set by fillArrayElements2D or fillArrayElements from the element",
+    }) + JRC.#visualDebuggerCell() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerRemoveBorderFromArrayElementsComment = () => lm({
+        "de": "Entfernt den mit setArrayElementsBorder gesetzten Rand der Elemente",
+        "en": "Removes the border set by setArrayElementsBorder from the elements",
+    }) + JRC.#visualDebuggerElementRange() + JRC.#visualDebuggerChaining()
+
+    static visualDebuggerRemoveFillFromArrayElementsComment = () => lm({
+        "de": "Entfernt die mit fillArrayElements gesetzte Hintergrundfarbe der Elemente",
+        "en": "Removes the background color set by fillArrayElements from the elements",
+    }) + JRC.#visualDebuggerElementRange() + JRC.#visualDebuggerChaining()
+
+    /**
+     * Assertions class
+     */
+
+    static assertEqualsComment = () => lm({
+        "de": `Prüft, ob der erwartete Wert gleich dem tatsächlichen Wert ist. Das Ergebnis der Prüfung wird dem Testrunner mitgeteilt.`,
+        "en": `Checks if the expected value is equal to the actual value. The result of the check is reported to the test runner.`,
+        "fr": `Vérifie si la valeur attendue est égale à la valeur réelle. Le résultat de la vérification est signalé au testeur.`,
+    })
+
+    static assertThrowsComment = () => lm({
+        "de": `Prüft, ob der übergebene Codeblock eine Exception wirft. Das Ergebnis der Prüfung wird dem Testrunner mitgeteilt.`,
+        "en": `Checks if the given code block throws an exception. The result of the check is reported to the test runner.`,
+        "fr": `Vérifie si le bloc de code donné lance une exception. Le résultat de la vérification est signalé au testeur.`,
+    })
+
+    static assertTrueComment = () => lm({
+        "de": `Prüft, ob der übergebene Wert true ist. Das Ergebnis der Prüfung wird dem Testrunner mitgeteilt.`,
+        "en": `Checks if the given value is true. The result of the check is reported to the test runner.`,
+        "fr": `Vérifie si la valeur donnée est vraie. Le résultat de la vérification est signalé au testeur.`,
+    })
+
+    static assertFalseComment = () => lm({
+        "de": `Prüft, ob der übergebene Wert false ist. Das Ergebnis der Prüfung wird dem Testrunner mitgeteilt.`,
+        "en": `Checks if the given value is false. The result of the check is reported to the test runner.`,
+        "fr": `Vérifie si la valeur donnée est fausse. Le résultat de la vérification est signalé au testeur.`,
+    })
+
+    static assertCodeReachedComment = () => lm({
+        "de": `Prüft, ob die Codestelle, an der diese Methode aufgerufen wird, erreicht wurde. Das Ergebnis der Prüfung wird dem Testrunner mitgeteilt.`,
+        "en": `Checks if the given code block was reached. The result of the check is reported to the test runner.`,
+        "fr": `Vérifie si le bloc de code donné a été atteint. Le résultat de la vérification est signalé au testeur.`,
+    })
+
+    static failComment = () => lm({
+        "de": `Meldet dem Testrunner, dass der Test fehlgeschlagen ist.`,
+        "en": `Reports to the test runner that the test has failed.`,
+        "fr": `Signale au testeur que le test a échoué.`,
+    })
+
+    /**
+     * Functional interfaces (java.util.function)
+     */
+    static functionInterfaceComment = () => lm({
+        "de": "Funktion, die einen Wert in einen anderen Wert umwandelt.",
+        "en": "Function that accepts one argument and produces a result.",
+    })
+
+    static functionApplyComment = () => lm({
+        "de": "Wendet die Funktion auf das übergebene Argument an und gibt das Ergebnis zurück.",
+        "en": "Applies this function to the given argument and returns the result.",
+    })
+
+    static functionAndThenComment = () => lm({
+        "de": "Gibt eine Funktion zurück, die zuerst diese Funktion und dann auf deren Ergebnis die Funktion after anwendet.",
+        "en": "Returns a composed function that first applies this function and then the function after to its result.",
+    })
+
+    static functionComposeComment = () => lm({
+        "de": "Gibt eine Funktion zurück, die zuerst die Funktion before und dann auf deren Ergebnis diese Funktion anwendet.",
+        "en": "Returns a composed function that first applies the function before and then this function to its result.",
+    })
+
+    static functionIdentityComment = () => lm({
+        "de": "Gibt eine Funktion zurück, die ihr Argument unverändert zurückgibt.",
+        "en": "Returns a function that always returns its input argument.",
+    })
+
+    static predicateInterfaceComment = () => lm({
+        "de": "Bedingung (Funktion mit Rückgabewert boolean) für einen Wert.",
+        "en": "Predicate (boolean-valued function) of one argument.",
+    })
+
+    static predicateTestComment = () => lm({
+        "de": "Gibt true zurück, wenn das Argument die Bedingung erfüllt.",
+        "en": "Evaluates this predicate on the given argument.",
+    })
+
+    static predicateNegateComment = () => lm({
+        "de": "Gibt die Verneinung dieser Bedingung zurück.",
+        "en": "Returns a predicate that represents the logical negation of this predicate.",
+    })
+
+    static predicateAndComment = () => lm({
+        "de": "Gibt eine Bedingung zurück, die genau dann erfüllt ist, wenn diese Bedingung und die Bedingung other erfüllt sind. other wird nur ausgewertet, wenn diese Bedingung erfüllt ist.",
+        "en": "Returns a predicate that represents a short-circuiting logical AND of this predicate and another.",
+    })
+
+    static predicateOrComment = () => lm({
+        "de": "Gibt eine Bedingung zurück, die genau dann erfüllt ist, wenn diese Bedingung oder die Bedingung other erfüllt ist. other wird nur ausgewertet, wenn diese Bedingung nicht erfüllt ist.",
+        "en": "Returns a predicate that represents a short-circuiting logical OR of this predicate and another.",
+    })
+
+    static predicateNotComment = () => lm({
+        "de": "Gibt die Verneinung der übergebenen Bedingung zurück.",
+        "en": "Returns a predicate that is the negation of the supplied predicate.",
+    })
+
+    static supplierInterfaceComment = () => lm({
+        "de": "Lieferant von Werten: Funktion ohne Parameter, die einen Wert zurückgibt.",
+        "en": "Supplier of results: function without arguments that returns a value.",
+    })
+
+    static supplierGetComment = () => lm({
+        "de": "Gibt einen Wert zurück.",
+        "en": "Gets a result.",
+    })
+
+    static biFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die zwei Werte in einen Wert umwandelt.",
+        "en": "Function that accepts two arguments and produces a result.",
+    })
+
+    static biFunctionApplyComment = () => lm({
+        "de": "Wendet die Funktion auf die übergebenen Argumente an und gibt das Ergebnis zurück.",
+        "en": "Applies this function to the given arguments and returns the result.",
+    })
+
+    static unaryOperatorInterfaceComment = () => lm({
+        "de": "Funktion, deren Argument und Ergebnis denselben Typ haben.",
+        "en": "Operation on a single operand that produces a result of the same type as its operand.",
+    })
+
+    static binaryOperatorInterfaceComment = () => lm({
+        "de": "Funktion mit zwei Argumenten, deren Argumente und Ergebnis denselben Typ haben.",
+        "en": "Operation upon two operands of the same type, producing a result of the same type as the operands.",
+    })
+
+    static biPredicateInterfaceComment = () => lm({
+        "de": "Bedingung (Funktion mit Rückgabewert boolean) für zwei Werte.",
+        "en": "Predicate (boolean-valued function) of two arguments.",
+    })
+
+    static intFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die einen int-Wert in einen Wert umwandelt.",
+        "en": "Function that accepts an int-valued argument and produces a result.",
+    })
+
+    static toIntFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die einen Wert in einen int-Wert umwandelt.",
+        "en": "Function that produces an int-valued result.",
+    })
+
+    static toDoubleFunctionInterfaceComment = () => lm({
+        "de": "Funktion, die einen Wert in einen double-Wert umwandelt.",
+        "en": "Function that produces a double-valued result.",
+    })
+
+    static intPredicateInterfaceComment = () => lm({
+        "de": "Bedingung (Funktion mit Rückgabewert boolean) für einen int-Wert.",
+        "en": "Predicate (boolean-valued function) of one int-valued argument.",
+    })
+
+    static intUnaryOperatorInterfaceComment = () => lm({
+        "de": "Funktion, die einen int-Wert in einen int-Wert umwandelt.",
+        "en": "Operation on a single int-valued operand that produces an int-valued result.",
+    })
+
+    static intBinaryOperatorInterfaceComment = () => lm({
+        "de": "Funktion, die zwei int-Werte in einen int-Wert umwandelt.",
+        "en": "Operation upon two int-valued operands and producing an int-valued result.",
+    })
+
+    static intConsumerInterfaceComment = () => lm({
+        "de": "Operation, die einen int-Wert verarbeitet und kein Ergebnis zurückgibt.",
+        "en": "Operation that accepts a single int-valued argument and returns no result.",
+    })
+
+    static consumerAcceptComment = () => lm({
+        "de": "Führt die Operation mit dem übergebenen Argument aus.",
+        "en": "Performs this operation on the given argument.",
+    })
+
+    /**
+     * Comparator
+     */
+    static comparatorReversedComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der umgekehrt sortiert wie dieser.",
+        "en": "Returns a comparator that imposes the reverse ordering of this comparator.",
+    })
+
+    static comparatorThenComparingComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der zuerst mit diesem Comparator vergleicht und bei Gleichheit mit dem Comparator other.",
+        "en": "Returns a lexicographic-order comparator with another comparator: if this comparator considers two elements equal, other determines the order.",
+    })
+
+    static comparatorThenComparingKeyComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der zuerst mit diesem Comparator vergleicht und bei Gleichheit die Schlüssel vergleicht, die keyExtractor zu den Objekten liefert.",
+        "en": "Returns a lexicographic-order comparator: if this comparator considers two elements equal, the keys keyExtractor extracts from them determine the order.",
+    })
+
+    static comparatorComparingComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der Objekte anhand der Schlüssel vergleicht, die keyExtractor zu ihnen liefert. Beispiel: Comparator.comparing(Person::getName)",
+        "en": "Returns a comparator that compares objects by the keys keyExtractor extracts from them. Example: Comparator.comparing(Person::getName)",
+    })
+
+    static comparatorNaturalOrderComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der nach der natürlichen Ordnung (Methode compareTo) sortiert.",
+        "en": "Returns a comparator that compares Comparable objects in natural order (method compareTo).",
+    })
+
+    static comparatorReverseOrderComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der umgekehrt zur natürlichen Ordnung (bzw. umgekehrt zum übergebenen Comparator) sortiert.",
+        "en": "Returns a comparator that imposes the reverse of the natural ordering (or of the given comparator).",
+    })
+
+    /**
+     * Arrays
+     */
+    static arraysToStringComment = () => lm({
+        "de": "Gibt die Elemente des Arrays als Zeichenkette zurück, z.B. [1, 2, 3].",
+        "en": "Returns a string representation of the contents of the array, e.g. [1, 2, 3].",
+    })
+
+    static arraysDeepToStringComment = () => lm({
+        "de": "Gibt die Elemente des Arrays als Zeichenkette zurück; Elemente, die selbst Arrays sind, werden ebenfalls ausgegeben, z.B. [[1, 2], [3, 4]].",
+        "en": "Returns a string representation of the \"deep contents\" of the array, e.g. [[1, 2], [3, 4]].",
+    })
+
+    static arraysSortComment = () => lm({
+        "de": "Sortiert die Elemente des Arrays aufsteigend.",
+        "en": "Sorts the array into ascending numerical order.",
+    })
+
+    static arraysSortRangeComment = () => lm({
+        "de": "Sortiert die Elemente des Arrays von Index fromIndex (einschließlich) bis toIndex (ausschließlich) aufsteigend.",
+        "en": "Sorts the range from fromIndex (inclusive) to toIndex (exclusive) of the array into ascending order.",
+    })
+
+    static arraysSortObjectsComment = () => lm({
+        "de": "Sortiert die Elemente des Arrays nach ihrer natürlichen Ordnung (Methode compareTo). Gleiche Elemente behalten ihre Reihenfolge.",
+        "en": "Sorts the array into ascending order, according to the natural ordering of its elements (method compareTo). The sort is stable.",
+    })
+
+    static arraysSortWithComparatorComment = () => lm({
+        "de": "Sortiert die Elemente des Arrays mithilfe des übergebenen Comparators. Gleiche Elemente behalten ihre Reihenfolge.",
+        "en": "Sorts the array according to the order induced by the specified comparator. The sort is stable.",
+    })
+
+    static arraysFillComment = () => lm({
+        "de": "Setzt alle Elemente des Arrays (bzw. die Elemente von fromIndex bis toIndex - 1) auf den übergebenen Wert.",
+        "en": "Assigns the specified value to each element of the array (or of the range from fromIndex to toIndex - 1).",
+    })
+
+    static arraysEqualsComment = () => lm({
+        "de": "Gibt genau dann true zurück, wenn beide Arrays gleich lang sind und an jeder Position gleiche Elemente enthalten.",
+        "en": "Returns true if the two arrays have the same length and contain equal elements in the same order.",
+    })
+
+    static arraysCopyOfComment = () => lm({
+        "de": "Gibt eine Kopie des Arrays mit der Länge newLength zurück. Ist das neue Array länger, werden die übrigen Elemente mit dem Standardwert (0, false, null) belegt.",
+        "en": "Copies the array, truncating or padding with default values (0, false, null) so the copy has the specified length.",
+    })
+
+    static arraysCopyOfRangeComment = () => lm({
+        "de": "Gibt eine Kopie der Elemente von Index from (einschließlich) bis to (ausschließlich) zurück.",
+        "en": "Copies the specified range from (inclusive) to (exclusive) of the array into a new array.",
+    })
+
+    static arraysBinarySearchComment = () => lm({
+        "de": "Sucht key im aufsteigend sortierten Array durch binäre Suche. Gibt den Index von key zurück, falls key enthalten ist, sonst -(Einfügeposition) - 1.",
+        "en": "Searches the sorted array for key using the binary search algorithm. Returns the index of key if it is contained in the array, otherwise -(insertion point) - 1.",
+    })
+
+    static arraysStreamComment = () => lm({
+        "de": "Gibt einen Stream der Elemente des Arrays zurück.",
+        "en": "Returns a stream with the array as its source.",
+    })
+
+    /**
+     * IntStream, Stream
+     */
+    static intStreamClassComment = () => lm({
+        "de": "Folge von int-Werten, die mit Methoden wie filter, map, sum verarbeitet werden kann.",
+        "en": "Sequence of int values supporting aggregate operations like filter, map, sum.",
+    })
+
+    static intStreamRangeComment = () => lm({
+        "de": "Gibt den IntStream der Zahlen von startInclusive (einschließlich) bis endExclusive (ausschließlich) zurück.",
+        "en": "Returns an IntStream from startInclusive (inclusive) to endExclusive (exclusive) by an incremental step of 1.",
+    })
+
+    static intStreamRangeClosedComment = () => lm({
+        "de": "Gibt den IntStream der Zahlen von startInclusive bis endInclusive (jeweils einschließlich) zurück.",
+        "en": "Returns an IntStream from startInclusive (inclusive) to endInclusive (inclusive) by an incremental step of 1.",
+    })
+
+    static intStreamOfComment = () => lm({
+        "de": "Gibt den IntStream der übergebenen Werte zurück.",
+        "en": "Returns an IntStream whose elements are the specified values.",
+    })
+
+    static intStreamBoxedComment = () => lm({
+        "de": "Gibt einen Stream<Integer> mit denselben Werten zurück.",
+        "en": "Returns a Stream consisting of the elements of this stream, each boxed to an Integer.",
+    })
+
+    static intStreamSumComment = () => lm({
+        "de": "Gibt die Summe der Werte zurück.",
+        "en": "Returns the sum of elements in this stream.",
+    })
+
+    static streamFilterComment = () => lm({
+        "de": "Gibt einen Stream mit den Elementen zurück, die die Bedingung erfüllen.",
+        "en": "Returns a stream consisting of the elements of this stream that match the given predicate.",
+    })
+
+    static streamMapComment = () => lm({
+        "de": "Gibt einen Stream mit den Ergebnissen der Funktion für die Elemente dieses Streams zurück.",
+        "en": "Returns a stream consisting of the results of applying the given function to the elements of this stream.",
+    })
+
+    static streamForEachComment = () => lm({
+        "de": "Führt die Operation für jedes Element des Streams aus.",
+        "en": "Performs an action for each element of this stream.",
+    })
+
+    static streamAnyMatchComment = () => lm({
+        "de": "Gibt true zurück, wenn mindestens ein Element die Bedingung erfüllt.",
+        "en": "Returns whether any elements of this stream match the provided predicate.",
+    })
+
+    static streamAllMatchComment = () => lm({
+        "de": "Gibt true zurück, wenn alle Elemente die Bedingung erfüllen.",
+        "en": "Returns whether all elements of this stream match the provided predicate.",
+    })
+
+    static streamNoneMatchComment = () => lm({
+        "de": "Gibt true zurück, wenn kein Element die Bedingung erfüllt.",
+        "en": "Returns whether no elements of this stream match the provided predicate.",
+    })
+
+    static streamReduceComment = () => lm({
+        "de": "Verknüpft die Elemente nacheinander mit der Operation op, beginnend mit identity, und gibt das Ergebnis zurück.",
+        "en": "Performs a reduction on the elements of this stream, using the provided identity value and an associative accumulation function.",
+    })
+
+    static streamCountComment = () => lm({
+        "de": "Gibt die Anzahl der Elemente zurück.",
+        "en": "Returns the count of elements in this stream.",
+    })
+
+    static streamToArrayComment = () => lm({
+        "de": "Gibt die Elemente als Array zurück.",
+        "en": "Returns an array containing the elements of this stream.",
+    })
+
+    static streamDistinctComment = () => lm({
+        "de": "Gibt einen Stream ohne doppelte Elemente zurück.",
+        "en": "Returns a stream consisting of the distinct elements of this stream.",
+    })
+
+    static streamSortedComment = () => lm({
+        "de": "Gibt einen Stream mit den aufsteigend sortierten Elementen zurück.",
+        "en": "Returns a stream consisting of the elements of this stream in sorted order.",
+    })
+
+    static streamLimitComment = () => lm({
+        "de": "Gibt einen Stream mit höchstens maxSize Elementen (den ersten) zurück.",
+        "en": "Returns a stream consisting of the elements of this stream, truncated to be no longer than maxSize in length.",
+    })
+
+    static streamSkipComment = () => lm({
+        "de": "Gibt einen Stream ohne die ersten n Elemente zurück.",
+        "en": "Returns a stream consisting of the remaining elements of this stream after discarding the first n elements.",
+    })
+
+    /**
+     * Collections
+     */
+    static collectionsMaxComment = () => lm({
+        "de": "Gibt das größte Element der Collection zurück (natürliche Ordnung bzw. nach dem übergebenen Comparator). Wirft eine NoSuchElementException, wenn die Collection leer ist.",
+        "en": "Returns the maximum element of the collection, according to the natural ordering (or the given comparator). Throws a NoSuchElementException if the collection is empty.",
+    })
+
+    static collectionsMinComment = () => lm({
+        "de": "Gibt das kleinste Element der Collection zurück (natürliche Ordnung bzw. nach dem übergebenen Comparator). Wirft eine NoSuchElementException, wenn die Collection leer ist.",
+        "en": "Returns the minimum element of the collection, according to the natural ordering (or the given comparator). Throws a NoSuchElementException if the collection is empty.",
+    })
+
+    static collectionsReverseComment = () => lm({
+        "de": "Kehrt die Reihenfolge der Elemente der Liste um.",
+        "en": "Reverses the order of the elements in the specified list.",
+    })
+
+    static collectionsSwapComment = () => lm({
+        "de": "Vertauscht die Elemente an den Positionen i und j der Liste.",
+        "en": "Swaps the elements at the specified positions in the specified list.",
+    })
+
+    static collectionsFrequencyComment = () => lm({
+        "de": "Gibt zurück, wie viele Elemente der Collection gleich o sind (Methode equals).",
+        "en": "Returns the number of elements in the specified collection equal to the specified object (method equals).",
+    })
+
+    static collectionsFillComment = () => lm({
+        "de": "Ersetzt alle Elemente der Liste durch obj.",
+        "en": "Replaces all of the elements of the specified list with the specified element.",
+    })
+
+    static collectionsAddAllComment = () => lm({
+        "de": "Fügt alle übergebenen Elemente zur Collection hinzu. Gibt true zurück, wenn sich die Collection dadurch geändert hat.",
+        "en": "Adds all of the specified elements to the specified collection. Returns true if the collection changed as a result of the call.",
+    })
+
+    static collectionsNCopiesComment = () => lm({
+        "de": "Gibt eine unveränderliche Liste zurück, die n-mal das Objekt o enthält.",
+        "en": "Returns an immutable list consisting of n copies of the specified object.",
+    })
+
+    static collectionsEmptyListComment = () => lm({
+        "de": "Gibt eine leere, unveränderliche Liste zurück.",
+        "en": "Returns an empty, immutable list.",
+    })
+
+    static collectionsUnmodifiableListComment = () => lm({
+        "de": "Gibt eine unveränderliche Liste mit den Elementen der übergebenen Liste zurück. (Abweichung von Java: Spätere Änderungen der übergebenen Liste wirken sich nicht aus.)",
+        "en": "Returns an unmodifiable list with the elements of the specified list. (Unlike java, later changes of the specified list are not visible in it.)",
+    })
+
+    /**
+     * List, Set, Map: of, copyOf
+     */
+    static listOfComment = () => lm({
+        "de": "Gibt eine unveränderliche Liste mit den übergebenen Elementen zurück. null-Elemente sind nicht erlaubt.",
+        "en": "Returns an unmodifiable list containing the given elements. Null elements are not allowed.",
+    })
+
+    static listCopyOfComment = () => lm({
+        "de": "Gibt eine unveränderliche Liste mit den Elementen der übergebenen Collection zurück.",
+        "en": "Returns an unmodifiable list containing the elements of the given collection.",
+    })
+
+    static setOfComment = () => lm({
+        "de": "Gibt eine unveränderliche Menge mit den übergebenen Elementen zurück. null-Elemente und doppelte Elemente sind nicht erlaubt.",
+        "en": "Returns an unmodifiable set containing the given elements. Null elements and duplicates are not allowed.",
+    })
+
+    static setCopyOfComment = () => lm({
+        "de": "Gibt eine unveränderliche Menge mit den Elementen der übergebenen Collection zurück.",
+        "en": "Returns an unmodifiable set containing the elements of the given collection.",
+    })
+
+    static mapOfComment = () => lm({
+        "de": "Gibt eine unveränderliche Map mit den übergebenen Schlüssel-Wert-Paaren zurück (k1, v1, k2, v2, ...). null und doppelte Schlüssel sind nicht erlaubt.",
+        "en": "Returns an unmodifiable map containing the given mappings (k1, v1, k2, v2, ...). Null keys and values and duplicate keys are not allowed.",
+    })
+
+    static mapEntryComment = () => lm({
+        "de": "Gibt ein unveränderliches Schlüssel-Wert-Paar zurück.",
+        "en": "Returns an unmodifiable Map.Entry containing the given key and value.",
+    })
+
+    /**
+     * Map: default methods, entries
+     */
+    static mapEntrySetComment = () => lm({
+        "de": "Gibt die Menge der Schlüssel-Wert-Paare (Map.Entry) der Map zurück. Typische Verwendung: for (Map.Entry<String, Integer> e : map.entrySet()) { ... e.getKey() ... e.getValue() ... }",
+        "en": "Returns a set view of the mappings (Map.Entry) contained in this map. Typical use: for (Map.Entry<String, Integer> e : map.entrySet()) { ... e.getKey() ... e.getValue() ... }",
+    })
+
+    static mapGetOrDefaultComment = () => lm({
+        "de": "Gibt den Wert zum Schlüssel key zurück bzw. defaultValue, falls die Map den Schlüssel nicht enthält.",
+        "en": "Returns the value to which the specified key is mapped, or defaultValue if this map contains no mapping for the key.",
+    })
+
+    static mapPutIfAbsentComment = () => lm({
+        "de": "Speichert value zum Schlüssel key, falls die Map zu key noch keinen Wert (oder null) enthält. Gibt den bisherigen Wert zurück (null, falls es keinen gab).",
+        "en": "If the specified key is not already associated with a value (or is mapped to null), associates it with the given value. Returns the previous value (or null).",
+    })
+
+    static mapMergeComment = () => lm({
+        "de": "Falls die Map zu key noch keinen Wert enthält, wird value gespeichert. Andernfalls wird der Wert durch das Ergebnis von remappingFunction(alterWert, value) ersetzt (bzw. entfernt, falls das Ergebnis null ist). Beispiel zum Zählen: map.merge(wort, 1, Integer::sum)",
+        "en": "If the specified key is not already associated with a value, associates it with value. Otherwise, replaces the value with the result of remappingFunction(oldValue, value), or removes it if the result is null. Example for counting: map.merge(word, 1, Integer::sum)",
+    })
+
+    static mapComputeIfAbsentComment = () => lm({
+        "de": "Falls die Map zu key noch keinen Wert enthält, wird mappingFunction(key) berechnet und gespeichert (außer es ist null). Gibt den (neuen oder vorhandenen) Wert zurück. Beispiel: map.computeIfAbsent(key, k -> new ArrayList<>()).add(x)",
+        "en": "If the specified key is not already associated with a value, computes its value using mappingFunction(key) and enters it into this map unless null. Returns the current (existing or computed) value. Example: map.computeIfAbsent(key, k -> new ArrayList<>()).add(x)",
+    })
+
+    static mapComputeIfPresentComment = () => lm({
+        "de": "Falls die Map zu key einen Wert enthält, wird er durch remappingFunction(key, alterWert) ersetzt (bzw. entfernt, falls das Ergebnis null ist). Gibt den neuen Wert zurück.",
+        "en": "If the value for the specified key is present, computes a new mapping given the key and its current value (removes it if the result is null). Returns the new value.",
+    })
+
+    static mapComputeComment = () => lm({
+        "de": "Speichert zum Schlüssel key das Ergebnis von remappingFunction(key, alterWert) (alterWert ist null, falls es keinen gibt). Ist das Ergebnis null, wird der Schlüssel entfernt. Gibt den neuen Wert zurück.",
+        "en": "Attempts to compute a mapping for the specified key and its current mapped value (or null if there is no current mapping). If the result is null, the mapping is removed. Returns the new value.",
+    })
+
+    static mapReplaceComment = () => lm({
+        "de": "Ersetzt den Wert zum Schlüssel key durch value, falls die Map key enthält. Gibt den bisherigen Wert zurück (null, falls key nicht enthalten war).",
+        "en": "Replaces the entry for the specified key only if it is currently mapped to some value. Returns the previous value (or null).",
+    })
+
+    static mapEntryInterfaceComment = () => lm({
+        "de": "Schlüssel-Wert-Paar einer Map (siehe Map.entrySet()).",
+        "en": "A map entry (key-value pair), see Map.entrySet().",
+    })
+
+    static mapEntryGetKeyComment = () => lm({
+        "de": "Gibt den Schlüssel zurück.",
+        "en": "Returns the key corresponding to this entry.",
+    })
+
+    static mapEntryGetValueComment = () => lm({
+        "de": "Gibt den Wert zurück.",
+        "en": "Returns the value corresponding to this entry.",
+    })
+
+    static mapEntrySetValueComment = () => lm({
+        "de": "Ersetzt den Wert (auch in der Map, aus der das Paar stammt) und gibt den bisherigen Wert zurück.",
+        "en": "Replaces the value corresponding to this entry with the specified value (writes through to the map). Returns the old value.",
+    })
+
+    static mapEntryComparingByKeyComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der Map.Entry-Objekte nach ihren Schlüsseln vergleicht.",
+        "en": "Returns a comparator that compares Map.Entry objects by key.",
+    })
+
+    static mapEntryComparingByValueComment = () => lm({
+        "de": "Gibt einen Comparator zurück, der Map.Entry-Objekte nach ihren Werten vergleicht.",
+        "en": "Returns a comparator that compares Map.Entry objects by value.",
+    })
+
+    static hashMapCopyConstructorComment = () => lm({
+        "de": "Erstellt eine HashMap mit den Schlüssel-Wert-Paaren der übergebenen Map.",
+        "en": "Constructs a new HashMap with the same mappings as the specified map.",
+    })
+
+    /**
+     * TreeMap
+     */
+    static treeMapClassComment = () => lm({
+        "de": "Map, deren Schlüssel sortiert sind (natürliche Ordnung, d.h. Methode compareTo, oder Comparator). Die Methoden keySet, entrySet, forEach usw. liefern die Schlüssel in aufsteigender Reihenfolge.",
+        "en": "Map whose keys are sorted according to their natural ordering (method compareTo) or by a comparator. keySet, entrySet, forEach etc. return the keys in ascending order.",
+    })
+
+    static treeMapConstructorComment = () => lm({
+        "de": "Erstellt eine leere TreeMap, deren Schlüssel nach ihrer natürlichen Ordnung (Methode compareTo) sortiert werden.",
+        "en": "Constructs a new, empty tree map, using the natural ordering of its keys (method compareTo).",
+    })
+
+    static treeMapConstructorComparatorComment = () => lm({
+        "de": "Erstellt eine leere TreeMap, deren Schlüssel mit dem übergebenen Comparator sortiert werden.",
+        "en": "Constructs a new, empty tree map, ordered according to the given comparator.",
+    })
+
+    static treeMapConstructorMapComment = () => lm({
+        "de": "Erstellt eine TreeMap mit den Schlüssel-Wert-Paaren der übergebenen Map.",
+        "en": "Constructs a new tree map containing the same mappings as the given map.",
+    })
+
+    static treeMapKeySetComment = () => lm({
+        "de": "Gibt die Menge der Schlüssel in aufsteigender Reihenfolge zurück. Entfernt man Schlüssel aus der Menge, so werden sie auch aus der Map entfernt.",
+        "en": "Returns a set view of the keys in ascending order. Removing keys from the set removes them from the map.",
+    })
+
+    static treeMapEntrySetComment = () => lm({
+        "de": "Gibt die Menge der Schlüssel-Wert-Paare in aufsteigender Reihenfolge der Schlüssel zurück.",
+        "en": "Returns a set view of the mappings in ascending key order.",
+    })
+
+    static treeMapFirstKeyComment = () => lm({
+        "de": "Gibt den kleinsten Schlüssel zurück. Wirft eine NoSuchElementException, wenn die Map leer ist.",
+        "en": "Returns the first (lowest) key. Throws a NoSuchElementException if this map is empty.",
+    })
+
+    static treeMapLastKeyComment = () => lm({
+        "de": "Gibt den größten Schlüssel zurück. Wirft eine NoSuchElementException, wenn die Map leer ist.",
+        "en": "Returns the last (highest) key. Throws a NoSuchElementException if this map is empty.",
+    })
+
+    static treeMapFirstEntryComment = () => lm({
+        "de": "Gibt das Schlüssel-Wert-Paar mit dem kleinsten Schlüssel zurück (null, falls die Map leer ist).",
+        "en": "Returns the mapping with the least key, or null if the map is empty.",
+    })
+
+    static treeMapLastEntryComment = () => lm({
+        "de": "Gibt das Schlüssel-Wert-Paar mit dem größten Schlüssel zurück (null, falls die Map leer ist).",
+        "en": "Returns the mapping with the greatest key, or null if the map is empty.",
+    })
+
+    static treeMapPollFirstEntryComment = () => lm({
+        "de": "Entfernt das Schlüssel-Wert-Paar mit dem kleinsten Schlüssel und gibt es zurück (null, falls die Map leer ist).",
+        "en": "Removes and returns the mapping with the least key, or null if the map is empty.",
+    })
+
+    static treeMapPollLastEntryComment = () => lm({
+        "de": "Entfernt das Schlüssel-Wert-Paar mit dem größten Schlüssel und gibt es zurück (null, falls die Map leer ist).",
+        "en": "Removes and returns the mapping with the greatest key, or null if the map is empty.",
+    })
+
+    static treeMapFloorKeyComment = () => lm({
+        "de": "Gibt den größten Schlüssel (bzw. sein Paar) zurück, der kleiner oder gleich key ist (null, falls es keinen gibt).",
+        "en": "Returns the greatest key (or its mapping) less than or equal to the given key, or null if there is no such key.",
+    })
+
+    static treeMapCeilingKeyComment = () => lm({
+        "de": "Gibt den kleinsten Schlüssel (bzw. sein Paar) zurück, der größer oder gleich key ist (null, falls es keinen gibt).",
+        "en": "Returns the least key (or its mapping) greater than or equal to the given key, or null if there is no such key.",
+    })
+
+    static treeMapLowerKeyComment = () => lm({
+        "de": "Gibt den größten Schlüssel (bzw. sein Paar) zurück, der echt kleiner als key ist (null, falls es keinen gibt).",
+        "en": "Returns the greatest key (or its mapping) strictly less than the given key, or null if there is no such key.",
+    })
+
+    static treeMapHigherKeyComment = () => lm({
+        "de": "Gibt den kleinsten Schlüssel (bzw. sein Paar) zurück, der echt größer als key ist (null, falls es keinen gibt).",
+        "en": "Returns the least key (or its mapping) strictly greater than the given key, or null if there is no such key.",
+    })
+
+    static treeMapComparatorComment = () => lm({
+        "de": "Gibt den Comparator zurück, nach dem die Schlüssel sortiert werden (null bei natürlicher Ordnung).",
+        "en": "Returns the comparator used to order the keys, or null if the map uses the natural ordering of its keys.",
+    })
+
+    /**
+     * Queue, Deque, ArrayDeque
+     */
+    static queueElementComment = () => lm({
+        "de": "Gibt das erste Element zurück, ohne es zu entfernen. Wirft eine NoSuchElementException, wenn die Queue leer ist.",
+        "en": "Retrieves, but does not remove, the head of this queue. Throws a NoSuchElementException if this queue is empty.",
+    })
+
+    static dequePollFirstComment = () => lm({
+        "de": "Entfernt das erste Element und gibt es zurück (null, falls die Deque leer ist).",
+        "en": "Retrieves and removes the first element of this deque, or returns null if this deque is empty.",
+    })
+
+    static dequePollLastComment = () => lm({
+        "de": "Entfernt das letzte Element und gibt es zurück (null, falls die Deque leer ist).",
+        "en": "Retrieves and removes the last element of this deque, or returns null if this deque is empty.",
+    })
+
+    static dequeOfferFirstComment = () => lm({
+        "de": "Fügt das Element am Anfang ein und gibt true zurück.",
+        "en": "Inserts the specified element at the front of this deque and returns true.",
+    })
+
+    static dequeOfferLastComment = () => lm({
+        "de": "Fügt das Element am Ende ein und gibt true zurück.",
+        "en": "Inserts the specified element at the end of this deque and returns true.",
+    })
+
+    static dequeGetFirstComment = () => lm({
+        "de": "Gibt das erste Element zurück, ohne es zu entfernen. Wirft eine NoSuchElementException, wenn die Deque leer ist.",
+        "en": "Retrieves, but does not remove, the first element of this deque. Throws a NoSuchElementException if this deque is empty.",
+    })
+
+    static dequeGetLastComment = () => lm({
+        "de": "Gibt das letzte Element zurück, ohne es zu entfernen. Wirft eine NoSuchElementException, wenn die Deque leer ist.",
+        "en": "Retrieves, but does not remove, the last element of this deque. Throws a NoSuchElementException if this deque is empty.",
+    })
+
+    static arrayDequeClassComment = () => lm({
+        "de": "Warteschlange, bei der an beiden Enden Elemente eingefügt und entnommen werden können. Kann als Stack (push, pop, peek) und als Queue (offer, poll, peek) verwendet werden. null-Elemente sind nicht erlaubt.",
+        "en": "Double ended queue: elements can be added and removed at both ends. Usable as a stack (push, pop, peek) and as a queue (offer, poll, peek). Null elements are not allowed.",
+    })
+
+    static arrayDequeConstructorComment = () => lm({
+        "de": "Erstellt eine leere ArrayDeque.",
+        "en": "Constructs an empty array deque.",
+    })
+
+    /**
+     * StringBuilder, StringBuffer
+     */
+    static stringBuilderClassComment = () => lm({
+        "de": "Veränderliche Zeichenkette. Mit append, insert, delete usw. kann eine Zeichenkette schrittweise effizient aufgebaut werden; toString() liefert sie als String.",
+        "en": "Mutable sequence of characters. append, insert, delete etc. build a string efficiently step by step; toString() returns it as String.",
+    })
+
+    static stringBuilderConstructorComment = () => lm({
+        "de": "Erstellt eine leere veränderliche Zeichenkette.",
+        "en": "Constructs a string builder with no characters in it.",
+    })
+
+    static stringBuilderConstructorStringComment = () => lm({
+        "de": "Erstellt eine veränderliche Zeichenkette mit dem Inhalt str.",
+        "en": "Constructs a string builder initialized to the contents of the specified string.",
+    })
+
+    static stringBuilderConstructorCapacityComment = () => lm({
+        "de": "Erstellt eine leere veränderliche Zeichenkette (die Kapazität hat hier keine Bedeutung).",
+        "en": "Constructs a string builder with no characters in it (the capacity has no meaning here).",
+    })
+
+    static stringBuilderAppendComment = () => lm({
+        "de": "Hängt die Zeichenkettendarstellung des Arguments an und gibt dieses Objekt zurück (so dass Aufrufe verkettet werden können: sb.append(\"a\").append(1)).",
+        "en": "Appends the string representation of the argument and returns this object (so calls can be chained: sb.append(\"a\").append(1)).",
+    })
+
+    static stringBuilderInsertComment = () => lm({
+        "de": "Fügt die Zeichenkettendarstellung des Arguments an der Position offset ein und gibt dieses Objekt zurück.",
+        "en": "Inserts the string representation of the argument at position offset and returns this object.",
+    })
+
+    static stringBuilderReverseComment = () => lm({
+        "de": "Kehrt die Reihenfolge der Zeichen um und gibt dieses Objekt zurück.",
+        "en": "Reverses the sequence of characters and returns this object.",
+    })
+
+    static stringBuilderDeleteComment = () => lm({
+        "de": "Entfernt die Zeichen von Index start (einschließlich) bis end (ausschließlich) und gibt dieses Objekt zurück.",
+        "en": "Removes the characters from start (inclusive) to end (exclusive) and returns this object.",
+    })
+
+    static stringBuilderDeleteCharAtComment = () => lm({
+        "de": "Entfernt das Zeichen an der Position index und gibt dieses Objekt zurück.",
+        "en": "Removes the char at the specified position and returns this object.",
+    })
+
+    static stringBuilderReplaceComment = () => lm({
+        "de": "Ersetzt die Zeichen von Index start (einschließlich) bis end (ausschließlich) durch str und gibt dieses Objekt zurück.",
+        "en": "Replaces the characters from start (inclusive) to end (exclusive) with str and returns this object.",
+    })
+
+    static stringBuilderSetCharAtComment = () => lm({
+        "de": "Ersetzt das Zeichen an der Position index durch ch.",
+        "en": "The character at the specified index is set to ch.",
+    })
+
+    static stringBuilderSetLengthComment = () => lm({
+        "de": "Kürzt die Zeichenkette auf die Länge newLength bzw. verlängert sie mit Zeichen '\\u0000'.",
+        "en": "Truncates the sequence to newLength or extends it with characters '\\u0000'.",
+    })
+
+    /**
+     * String
+     */
+    static stringStripComment = () => lm({
+        "de": "Gibt die Zeichenkette ohne Leerraum (Leerzeichen, Tabulatoren, Zeilenumbrüche, ...) am Anfang und am Ende zurück.",
+        "en": "Returns this string with all leading and trailing white space removed.",
+    })
+
+    static stringStripLeadingComment = () => lm({
+        "de": "Gibt die Zeichenkette ohne Leerraum am Anfang zurück.",
+        "en": "Returns this string with all leading white space removed.",
+    })
+
+    static stringStripTrailingComment = () => lm({
+        "de": "Gibt die Zeichenkette ohne Leerraum am Ende zurück.",
+        "en": "Returns this string with all trailing white space removed.",
+    })
+
+    static stringIsBlankComment = () => lm({
+        "de": "Gibt true zurück, wenn die Zeichenkette leer ist oder nur aus Leerraum besteht.",
+        "en": "Returns true if the string is empty or contains only white space.",
+    })
+
+    static stringRepeatComment = () => lm({
+        "de": "Gibt die Zeichenkette count-mal hintereinander zurück.",
+        "en": "Returns a string whose value is the concatenation of this string repeated count times.",
+    })
+
+    static stringCharsComment = () => lm({
+        "de": "Gibt einen IntStream der Zeichen (als int-Werte) zurück.",
+        "en": "Returns an IntStream of int zero-extending the char values from this sequence.",
+    })
+
+    static stringJoinComment = () => lm({
+        "de": "Gibt die Elemente verbunden durch delimiter zurück, z.B. String.join(\", \", \"a\", \"b\") ergibt \"a, b\".",
+        "en": "Returns the elements joined together with a copy of the specified delimiter, e.g. String.join(\", \", \"a\", \"b\") returns \"a, b\".",
+    })
+
+    /**
+     * Integer, Long, Double, Character
+     */
+    static integerToBinaryStringComment = () => lm({
+        "de": "Gibt die Zahl im Zweiersystem zurück (negative Zahlen im Zweierkomplement).",
+        "en": "Returns a string representation of the argument as an unsigned integer in base 2 (negative numbers in two's complement).",
+    })
+
+    static integerToHexStringComment = () => lm({
+        "de": "Gibt die Zahl im Sechzehnersystem zurück (negative Zahlen im Zweierkomplement).",
+        "en": "Returns a string representation of the argument as an unsigned integer in base 16 (negative numbers in two's complement).",
+    })
+
+    static integerToOctalStringComment = () => lm({
+        "de": "Gibt die Zahl im Achtersystem zurück (negative Zahlen im Zweierkomplement).",
+        "en": "Returns a string representation of the argument as an unsigned integer in base 8 (negative numbers in two's complement).",
+    })
+
+    static integerCompareComment = () => lm({
+        "de": "Vergleicht x und y: Gibt einen negativen Wert zurück, falls x < y, 0, falls x == y, und einen positiven Wert, falls x > y.",
+        "en": "Compares x and y: returns a negative value if x < y, 0 if x == y and a positive value if x > y.",
+    })
+
+    static integerSumComment = () => lm({
+        "de": "Gibt die Summe a + b zurück (nützlich als Methodenreferenz, z.B. Integer::sum).",
+        "en": "Returns the sum a + b (useful as method reference, e.g. Integer::sum).",
+    })
+
+    static integerSignumComment = () => lm({
+        "de": "Gibt -1 zurück, falls die Zahl negativ ist, 0, falls sie 0 ist, und 1, falls sie positiv ist.",
+        "en": "Returns -1 if the argument is negative, 0 if it is zero and 1 if it is positive.",
+    })
+
+    static integerBitCountComment = () => lm({
+        "de": "Gibt die Anzahl der Einsen in der Binärdarstellung (Zweierkomplement) zurück.",
+        "en": "Returns the number of one-bits in the two's complement binary representation.",
+    })
+
+    static integerNumberOfLeadingZerosComment = () => lm({
+        "de": "Gibt die Anzahl der führenden Nullen in der 32-Bit-Binärdarstellung zurück.",
+        "en": "Returns the number of zero bits preceding the highest-order one-bit in the 32 bit representation.",
+    })
+
+    static integerNumberOfTrailingZerosComment = () => lm({
+        "de": "Gibt die Anzahl der Nullen nach der niederwertigsten Eins in der Binärdarstellung zurück.",
+        "en": "Returns the number of zero bits following the lowest-order one-bit.",
+    })
+
+    static integerHighestOneBitComment = () => lm({
+        "de": "Gibt die Zahl zurück, in der nur das höchstwertige Eins-Bit gesetzt ist.",
+        "en": "Returns an int value with at most a single one-bit, in the position of the highest-order one-bit.",
+    })
+
+    static integerLowestOneBitComment = () => lm({
+        "de": "Gibt die Zahl zurück, in der nur das niederwertigste Eins-Bit gesetzt ist.",
+        "en": "Returns an int value with at most a single one-bit, in the position of the lowest-order one-bit.",
+    })
+
+    static integerReverseComment = () => lm({
+        "de": "Gibt die Zahl mit umgekehrter Reihenfolge der 32 Bits zurück.",
+        "en": "Returns the value obtained by reversing the order of the bits in the 32 bit representation.",
+    })
+
+    static longParseLongComment = () => lm({
+        "de": "Wandelt die Zeichenkette in eine long-Zahl um. Wirft eine NumberFormatException, wenn das nicht möglich ist.",
+        "en": "Parses the string argument as a signed long. Throws a NumberFormatException if this isn't possible.",
+    })
+
+    static doubleNaNComment = () => lm({
+        "de": "\"Not a Number\": Ergebnis undefinierter Rechnungen wie 0.0 / 0. NaN ist zu keinem Wert gleich (auch nicht zu sich selbst), daher mit Double.isNaN(x) prüfen.",
+        "en": "\"Not a Number\": result of undefined operations like 0.0 / 0. NaN isn't equal to any value (not even to itself), so check with Double.isNaN(x).",
+    })
+
+    static doubleParseDoubleComment = () => lm({
+        "de": "Wandelt die Zeichenkette in eine double-Zahl um. Wirft eine NumberFormatException, wenn das nicht möglich ist.",
+        "en": "Parses the string argument as a double. Throws a NumberFormatException if this isn't possible.",
+    })
+
+    static doubleIsNaNComment = () => lm({
+        "de": "Gibt true zurück, wenn der Wert NaN (\"Not a Number\") ist.",
+        "en": "Returns true if the value is NaN (\"Not a Number\").",
+    })
+
+    static doubleIsInfiniteComment = () => lm({
+        "de": "Gibt true zurück, wenn der Wert positiv oder negativ unendlich ist.",
+        "en": "Returns true if the value is infinitely large in magnitude.",
+    })
+
+    static doubleIsFiniteComment = () => lm({
+        "de": "Gibt true zurück, wenn der Wert weder unendlich noch NaN ist.",
+        "en": "Returns true if the argument is a finite floating-point value (neither infinite nor NaN).",
+    })
+
+    static doubleCompareComment = () => lm({
+        "de": "Vergleicht d1 und d2: Gibt -1 zurück, falls d1 < d2, 0, falls sie gleich sind, und 1, falls d1 > d2. NaN gilt als größer als alle anderen Werte, -0.0 als kleiner als 0.0.",
+        "en": "Compares d1 and d2: returns -1 if d1 < d2, 0 if they are equal and 1 if d1 > d2. NaN is considered greater than all other values, -0.0 less than 0.0.",
+    })
+
+    static characterIsWhitespaceComment = () => lm({
+        "de": "Gibt true zurück, wenn das Zeichen Leerraum ist (Leerzeichen, Tabulator, Zeilenumbruch, ...).",
+        "en": "Returns true if the character is white space (space, tab, line break, ...).",
+    })
+
+    static characterIsSpaceCharComment = () => lm({
+        "de": "Gibt true zurück, wenn das Zeichen ein Unicode-Leerzeichen ist.",
+        "en": "Returns true if the character is a Unicode space character.",
+    })
+
+    static characterIsAlphabeticComment = () => lm({
+        "de": "Gibt true zurück, wenn das Zeichen (Unicode-Codepoint) ein Buchstabe ist.",
+        "en": "Returns true if the character (Unicode code point) is alphabetic.",
+    })
+
+    static characterGetNumericValueComment = () => lm({
+        "de": "Gibt den Zahlenwert des Zeichens zurück: '0' bis '9' ergeben 0 bis 9, 'a' bis 'z' (und 'A' bis 'Z') 10 bis 35, alle anderen Zeichen -1.",
+        "en": "Returns the numeric value of the character: '0' to '9' give 0 to 9, 'a' to 'z' (and 'A' to 'Z') 10 to 35, all other characters -1.",
+    })
+
+    static characterDigitComment = () => lm({
+        "de": "Gibt den Wert der Ziffer c im Zahlensystem zur Basis radix zurück (-1, falls c dort keine Ziffer ist).",
+        "en": "Returns the numeric value of the character c in the specified radix (-1 if c isn't a digit there).",
+    })
+
+    static characterForDigitComment = () => lm({
+        "de": "Gibt das Zeichen der Ziffer digit im Zahlensystem zur Basis radix zurück, z.B. Character.forDigit(11, 16) ergibt 'b'.",
+        "en": "Returns the character for the specified digit in the specified radix, e.g. Character.forDigit(11, 16) returns 'b'.",
+    })
+
+    static characterToStringComment = () => lm({
+        "de": "Gibt das Zeichen als Zeichenkette zurück.",
+        "en": "Returns a String object representing the specified char.",
+    })
+
+    /**
+     * Math
+     */
+    static mathHypotComment = () => lm({
+        "de": "Gibt sqrt(x² + y²) zurück (Länge der Hypotenuse).",
+        "en": "Returns sqrt(x² + y²) (length of the hypotenuse).",
+    })
+
+    static mathCbrtComment = () => lm({
+        "de": "Gibt die dritte Wurzel zurück.",
+        "en": "Returns the cube root of a double value.",
+    })
+
+    static mathRintComment = () => lm({
+        "de": "Gibt die nächstgelegene ganze Zahl (als double) zurück; bei .5 wird zur geraden Zahl gerundet.",
+        "en": "Returns the double value that is closest in value to the argument and is equal to a mathematical integer; .5 is rounded to the even neighbour.",
+    })
+
+    static mathFloorDivComment = () => lm({
+        "de": "Ganzzahlige Division, die (anders als /) immer abrundet: Math.floorDiv(-7, 2) ergibt -4.",
+        "en": "Integer division that rounds toward negative infinity (unlike /): Math.floorDiv(-7, 2) returns -4.",
+    })
+
+    static mathFloorModComment = () => lm({
+        "de": "Rest der Division, der (anders als %) das Vorzeichen von y hat: Math.floorMod(-7, 3) ergibt 2.",
+        "en": "Remainder of the division which (unlike %) has the sign of y: Math.floorMod(-7, 3) returns 2.",
+    })
+
+    static mathSinhComment = () => lm({
+        "de": "Gibt den Sinus hyperbolicus zurück.",
+        "en": "Returns the hyperbolic sine of a double value.",
+    })
+
+    static mathCoshComment = () => lm({
+        "de": "Gibt den Kosinus hyperbolicus zurück.",
+        "en": "Returns the hyperbolic cosine of a double value.",
+    })
+
+    static mathTanhComment = () => lm({
+        "de": "Gibt den Tangens hyperbolicus zurück.",
+        "en": "Returns the hyperbolic tangent of a double value.",
+    })
+
+    /**
+     * Throwable
+     */
+    static throwableGetCauseComment = () => lm({
+        "de": "Gibt die Ursache dieser Exception zurück (null, falls es keine gibt).",
+        "en": "Returns the cause of this throwable or null if the cause is nonexistent or unknown.",
+    })
+
+    static throwableInitCauseComment = () => lm({
+        "de": "Setzt die Ursache dieser Exception und gibt diese Exception zurück.",
+        "en": "Initializes the cause of this throwable to the specified value and returns this throwable.",
+    })
+
+    /**
+     * Record, MatchException
+     */
+    static recordClassComment = () => lm({
+        "de": "Basisklasse aller Records (record Punkt(int x, int y) {...}). equals, hashCode und toString eines Records arbeiten mit seinen Komponenten.",
+        "en": "Base class of all records (record Point(int x, int y) {...}). equals, hashCode and toString of a record work on its components.",
+    })
+
+    static recordToStringComment = () => lm({
+        "de": "Gibt den Record als Zeichenkette zurück, z.B. Punkt[x=1, y=2].",
+        "en": "Returns a string representation of the record, e.g. Point[x=1, y=2].",
+    })
+
+    static recordEqualsComment = () => lm({
+        "de": "Gibt genau dann true zurück, wenn das andere Objekt ein Record derselben Klasse ist und alle seine Komponenten gleich sind (Komponenten mit Objekten werden mit equals verglichen).",
+        "en": "Returns true if and only if the other object is a record of the same class whose components are all equal (components holding objects are compared by equals).",
+    })
+
+    static recordHashCodeComment = () => lm({
+        "de": "Gibt einen Hashcode zurück, der aus den Hashcodes der Komponenten berechnet wird: Gleiche Records haben gleiche Hashcodes.",
+        "en": "Returns a hash code computed from the hash codes of the components: equal records have equal hash codes.",
+    })
+
+    static matchExceptionClassComment = () => lm({
+        "de": "Wird geworfen, wenn bei einem switch ohne default-Zweig, der alle Fälle abdeckt, trotzdem kein Zweig passt (z.B. weil eine Record-Komponente null ist).",
+        "en": "Thrown if no label of a switch without default label which covers all cases matches (e.g. because a record component is null).",
+    })
+
+    /**
+     * java.util.Objects
+     */
+    static objectsClassComment = () => lm({
+        "de": "Hilfsmethoden für Objekte, die auch mit null zurechtkommen.",
+        "en": "Utility methods for objects which are null-safe.",
+    })
+
+    static objectsEqualsComment = () => lm({
+        "de": "Gibt true zurück, wenn beide Argumente null sind oder a.equals(b) true ergibt.",
+        "en": "Returns true if both arguments are null or a.equals(b) returns true.",
+    })
+
+    static objectsHashComment = () => lm({
+        "de": "Berechnet einen Hashcode aus den Hashcodes der übergebenen Werte (wie Arrays.hashCode). Praktisch für eigene hashCode-Methoden: return Objects.hash(x, y);",
+        "en": "Computes a hash code from the hash codes of the given values (like Arrays.hashCode). Useful for hashCode methods: return Objects.hash(x, y);",
+    })
+
+    static objectsHashCodeComment = () => lm({
+        "de": "Gibt den Hashcode von o zurück bzw. 0, falls o null ist.",
+        "en": "Returns the hash code of o or 0 if o is null.",
+    })
+
+    static objectsToStringComment = () => lm({
+        "de": "Gibt o.toString() zurück bzw. \"null\", falls o null ist.",
+        "en": "Returns o.toString() or \"null\" if o is null.",
+    })
+
+    static objectsToStringWithDefaultComment = () => lm({
+        "de": "Gibt o.toString() zurück bzw. nullDefault, falls o null ist.",
+        "en": "Returns o.toString() or nullDefault if o is null.",
+    })
+
+    static objectsRequireNonNullComment = () => lm({
+        "de": "Gibt obj zurück. Ist obj null, wird eine NullPointerException geworfen.",
+        "en": "Returns obj. Throws a NullPointerException if obj is null.",
+    })
+
+    static objectsRequireNonNullWithMessageComment = () => lm({
+        "de": "Gibt obj zurück. Ist obj null, wird eine NullPointerException mit der Fehlermeldung message geworfen.",
+        "en": "Returns obj. Throws a NullPointerException with the given message if obj is null.",
+    })
+
+    static objectsRequireNonNullElseComment = () => lm({
+        "de": "Gibt obj zurück bzw. defaultObj, falls obj null ist.",
+        "en": "Returns obj or defaultObj if obj is null.",
+    })
+
+    static objectsIsNullComment = () => lm({
+        "de": "Gibt true zurück, wenn obj null ist.",
+        "en": "Returns true if obj is null.",
+    })
+
+    static objectsNonNullComment = () => lm({
+        "de": "Gibt true zurück, wenn obj nicht null ist.",
+        "en": "Returns true if obj is not null.",
+    })
 
 }
-
-

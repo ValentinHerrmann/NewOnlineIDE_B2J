@@ -1,4 +1,5 @@
-import { BaseListType } from "../../../../common/BaseType.ts";
+import type { JavaThread } from "../../JavaThread";
+import { BaseListType, CHECK_CONCURRENT_MODIFICATION } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
@@ -12,12 +13,14 @@ import { CollectionInterface } from "./CollectionInterface.ts";
 import { ComparatorInterface } from "./ComparatorInterface.ts";
 import { SystemCollection } from "./SystemCollection.ts";
 import { SystemStreamClass } from "./SystemStreamClass.ts";
+import { createListIterator } from "./ListIterator.ts";
 
 export class ArrayListClass extends SystemCollection implements BaseListType {
     static __javaDeclarations: LibraryDeclarations = [
-        { type: "declaration", signature: "class ArrayList<E> implements List<E>", comment: JRC.arrayListClassComment },
+        { type: "declaration", signature: "class ArrayList<E> implements List<E>, Cloneable", comment: JRC.arrayListClassComment },
 
         { type: "method", signature: "ArrayList()", native: ArrayListClass.prototype._constructor, comment: JRC.arrayListConstructorComment },
+        { type: "method", signature: "ArrayList(Collection<? extends E> c)", java: ArrayListClass.prototype._constructor1, comment: JRC.arrayListConstructorComment1 },
 
         // from IterableInterface
         { type: "method", signature: "Iterator<E> iterator()", native: ArrayListClass.prototype._iterator, comment: JRC.arrayListIteratorComment },
@@ -48,10 +51,13 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
 
         // override toString-method
         { type: "method", signature: "String toString()", java: ArrayListClass.prototype._mj$toString$String$, comment: JRC.objectToStringComment },
+        { type: "method", signature: "ArrayList<E> clone()", native: ArrayListClass.prototype._clone, comment: JRC.arrayListCloneComment },
         //
     ]
 
     static type: NonPrimitiveType;
+
+    static [CHECK_CONCURRENT_MODIFICATION] = true;
 
     protected elements: ObjectClassOrNull[] = [];
 
@@ -81,53 +87,25 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
     }
 
     _mj$toString$String$(t: Thread, callback: CallbackFunction) {
-        if (this.elements.length == 0) {
-            t.s.push("[]");
-            if (callback) callback();
-            return;
-        }
-        let element = this.elements[0];
-        if (typeof element == "object" || Array.isArray(element) || element == null) {
-            t._arrayOfObjectsToString(this.elements, () => {
-                t.s.push(new StringClass(t.s.pop()));
-                if (callback) callback();
-            })
-            return;
-        } else {
-            t.s.push(new StringClass(t._primitiveElementOrArrayToString(this.elements)));
-            if (callback) callback();
-            return;
-        }
+        (<JavaThread>t)._collectionToString(this.elements, callback);
     }
 
     _iterator() {
-
-        let iterator = new ObjectClass();
-
-        let nextIndex = 0;
-
-        //@ts-ignore
-        iterator["_mj$hasNext$boolean$"] = (t: Thread, callback: CallbackFunction) => {
-            t.s.push(nextIndex < this.elements.length);
-            if (callback) callback();
+        // lists without check (CopyOnWriteArrayList) iterate over a copy, as in java
+        if ((<any>this.constructor)[CHECK_CONCURRENT_MODIFICATION] !== true) {
+            let elements = this.elements.slice();
+            return createListIterator(() => elements, false);
         }
-
-        //@ts-ignore
-        iterator["_mj$next$E$"] = (t: Thread, callback: CallbackFunction) => {
-            if (nextIndex < this.elements.length) nextIndex++;
-            t.s.push(this.elements[nextIndex - 1]);
-            if (callback) callback();
-        }
-
-        return iterator;
+        return createListIterator(() => this.elements, true);
     }
 
     getElements(): any[] {
         return this.elements;
     }
 
-    _add(element: ObjectClassOrNull) {
+    _add(element: ObjectClassOrNull): boolean {
         this.elements.push(element);
+        return true;
     }
 
     _addWithIndex(index: number, element: ObjectClassOrNull) {
@@ -166,6 +144,28 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
         return this.elements[index];
     }
 
+    _constructor1(t: Thread, callback: CallbackFunction, collection: CollectionInterface) {
+        if (collection == null) {
+            throw new NullPointerExceptionClass(JRC.arrayListConstructorNullPointerException());
+        }
+
+        if (collection instanceof SystemCollection) {
+            for (let element of collection.getElements().slice()) this.elements.push(element);      // copy: list.addAll(list)
+            t.s.push(this);
+            if (callback) callback();
+            return;
+        }
+
+        collection._mj$toArray$Object_I$(t, () => {
+            let newElements = t.s.pop();
+            if (newElements != null && Array.isArray(newElements)) {
+                for (let element of newElements) this.elements.push(element);
+                t.s.push(this);
+                if (callback) callback();
+            }
+        })
+    }
+
     _addAll(t: Thread, callback: CallbackFunction, collection: CollectionInterface) {
 
         if (collection == null) {
@@ -174,7 +174,7 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
         }
 
         if (collection instanceof SystemCollection) {
-            this.elements = this.elements.concat(collection.getElements());
+            for (let element of collection.getElements().slice()) this.elements.push(element);      // copy: list.addAll(list)
             t.s.push(true);
             if (callback) callback();
             return;
@@ -183,7 +183,7 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
         collection._mj$toArray$Object_I$(t, () => {
             let newElements = t.s.pop();
             if (newElements != null && Array.isArray(newElements)) {
-                this.elements = this.elements.concat(newElements);
+                for (let element of newElements) this.elements.push(element);
                 t.s.push(true);
                 if (callback) callback();
             }
@@ -444,6 +444,9 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
 
     // }
 
-
+    _clone() {
+        let newArrayList = new ArrayListClass(this.elements.slice());
+        return newArrayList;
+    }
 
 }

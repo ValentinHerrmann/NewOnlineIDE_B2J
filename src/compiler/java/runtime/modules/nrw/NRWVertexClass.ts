@@ -1,14 +1,14 @@
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType";
-import { ObjectClass } from "../../system/javalang/ObjectClassStringClass";
+import { ObjectClass, StringClass } from "../../system/javalang/ObjectClassStringClass";
 import { NRWLang } from "./NRWLang";
 
 export class NRWVertexClass extends ObjectClass {
     static __javaDeclarations: LibraryDeclarations = [
-        { type: "declaration", signature: "class Vertex", comment: NRWLang.vertexClassComment },
+        { type: "declaration", package: "nrw", signature: "class Vertex", comment: NRWLang.vertexClassComment },
 
-        { type: "method", signature: "Vertex()", native: NRWVertexClass.prototype._constructor1, comment: NRWLang.vertexConstructorComment },
-        { type: "method", signature: "string getID()", native: NRWVertexClass.prototype._getID, comment: NRWLang.vertexGetIDComment },
+        { type: "method", signature: "Vertex(String pID)", native: NRWVertexClass.prototype._constructor1, comment: NRWLang.vertexConstructorComment },
+        { type: "method", signature: "String getID()", native: NRWVertexClass.prototype._getID, comment: NRWLang.vertexGetIDComment },
         { type: "method", signature: "boolean isMarked()", native: NRWVertexClass.prototype._isMarked, comment: NRWLang.vertexIsMarkedComment },
         { type: "method", signature: "void setMark(boolean pMark)", native: NRWVertexClass.prototype._setMark, comment: NRWLang.vertexSetMarkComment },
 
@@ -25,13 +25,15 @@ export class NRWVertexClass extends ObjectClass {
         super();
     }
 
-    _constructor1(pID: string){
-        this.id = pID;
+    _constructor1(pID: StringClass){
+        this.id = pID == null ? null : pID.value;
         this.mark = false;
+
+        return this;
     }
 
     _getID(){
-        return this.id;
+        return this.id == null ? null : new StringClass(this.id);
     }
 
     _isMarked(){

@@ -76,7 +76,7 @@ export class SpriteClass extends ShapeClass {
         this._cj$_constructor_$Shape$(t, async () => {
             this.x = x;
             this.y = y;
-            this.scaleModeOrdinal = scaleMode?.ordinal || ScaleMode.nearest_neighbour;
+            this.scaleModeOrdinal = scaleMode?.ordinal ?? ScaleMode.nearest_neighbour;
 
             if (copyFromOtherShape == null) {
                 this.spriteLibrary = (typeof spriteLibrary == "string") ? spriteLibrary : spriteLibrary!.name;
@@ -84,7 +84,7 @@ export class SpriteClass extends ShapeClass {
                 try {
                     this.setTexture(this.spriteLibrary, this.imageIndex);
                 } catch (e) {
-                    t.throwRuntimeExceptionOnLastExecutedStep(e);
+                    t.throwAsSoonAsPossible(e);
                     return;
                 }
             } else {
@@ -99,7 +99,7 @@ export class SpriteClass extends ShapeClass {
             let sprite = <PIXI.Sprite>this.container;
             if (sprite == null) {
                 let sl = (typeof spriteLibrary == "string") ? spriteLibrary : spriteLibrary?.name;
-                t.throwRuntimeExceptionOnLastExecutedStep(new RuntimeExceptionClass(JRC.spriteErrorImageNotFound(sl, imageIndex)));
+                t.throwAsSoonAsPossible(new RuntimeExceptionClass(JRC.spriteErrorImageNotFound(sl, imageIndex)));
                 return;
             }
 
@@ -308,13 +308,17 @@ export class SpriteClass extends ShapeClass {
 
     _mj$copy$Sprite$(t: Thread, callback: CallbackParameter) {
         let copy = new SpriteClass();
-        copy._cj$_constructor_$Sprite$double$double$SpriteLibrary$int$ScaleMode(
-            t, callback, this.x, this.y, SpriteLibraryEnum.values.find(v => v.name == this.spriteLibrary)!,
-            this.imageIndex, ScaleModeEnum.values[this.scaleModeOrdinal]
-        )
+        // not one of the Sprite constructors: they load an image from a sprite library,
+        // but a sprite made from a shape has none. The copy shares the original's texture.
+        copy._cj$_constructor_$Shape$(t, undefined);
+        copy.spriteLibrary = this.spriteLibrary;
+        copy.textureName = this.textureName;
+        copy.imageIndex = this.imageIndex;
+        copy.scaleModeOrdinal = this.scaleModeOrdinal;
+        copy.container = new PIXI.Sprite((<PIXI.Sprite>this.container).texture);
+        copy.world.app.stage.addChild(copy.container);
+        copy.addToDefaultGroupAndSetDefaultVisibility();
         copy.copyFrom(this);
-        copy.render();
-        t.s.push(copy);
         if (callback) callback();
     }
 
@@ -338,10 +342,14 @@ export class SpriteClass extends ShapeClass {
         let sheet: PIXI.Spritesheet = PIXI.Assets.get('spritesheet');
 
         let nameWithIndex = spriteLibrary + "#" + imageIndex;
-        let texture: PIXI.Texture | undefined = sheet.textures[nameWithIndex];
+        let texture: PIXI.Texture | undefined = sheet?.textures[nameWithIndex];
         if (texture == null) {
             sheet = this.world.interpreter?.graphicsManager?.pixiUserSpritesheet;
             texture = sheet?.textures[nameWithIndex];
+        }
+
+        if (texture == null && !PIXI.Assets.cache.has('spritesheet')) {
+            throw new RuntimeExceptionClass(JRC.spriteSpritesheetNotLoadedError());
         }
 
         if (texture != null) {
@@ -423,8 +431,14 @@ export class SpriteClass extends ShapeClass {
 
     _playAnimation1(fromIndex: number, toIndex: number, repeatType: RepeatTypeEnum, imagesPerSecond: number) {
         let animationArray: number[] = [];
-        for (let i = fromIndex; i <= toIndex; i++) {
-            animationArray.push(i);
+        if(toIndex >= fromIndex){
+            for (let i = fromIndex; i <= toIndex; i++) {
+                animationArray.push(i);
+            }
+        } else {
+            for (let i = fromIndex; i >= toIndex; i--) {
+                animationArray.push(i);
+            }
         }
         this._playAnimation(animationArray, repeatType, imagesPerSecond);
     }
@@ -485,7 +499,6 @@ export class SpriteClass extends ShapeClass {
                 let numberOfPeriodsDone1 = Math.trunc(this.animationTime / period);
                 let timeIntoPeriod1 = this.animationTime - numberOfPeriodsDone1 * period;
                 image = this.imagesPerMillisecond * timeIntoPeriod1;
-                image = Math.trunc(image);
                 image = Math.trunc(image);
                 break;
             case RepeatType.once:

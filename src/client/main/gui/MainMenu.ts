@@ -1,7 +1,8 @@
+import '/assets/css/mainmenu.css';
 import { Main } from "../Main.js";
-import { UserData } from "../../communication/Data.js";
+import { UserData, type GetSingleUseSessionTokenResponse } from "../../communication/Data.js";
 import { PasswordChanger } from "./UserMenu.js";
-import { ajax, csrfToken } from "../../communication/AjaxHelper.js";
+import { ajaxAsync, csrfToken, SINGLEUSETOKEN } from "../../communication/AjaxHelper.js";
 import { ImportWorkspaceGUI } from "./ImportWorkspaceGUI.js";
 import jQuery from 'jquery';
 import { Workspace } from "../../workspace/Workspace.js";
@@ -10,10 +11,10 @@ import { WorkspaceExporter } from "../../workspace/WorkspaceImporterExporter.js"
 import { IssueReporter } from "./IssueReporter.js";
 import * as monaco from 'monaco-editor'
 import { GuiMessages } from "./language/GuiMessages.js";
-import { Settings } from "../../settings/Settings.js";
 import { SettingsGUI } from "../../settings/SettingsGUI.js";
-import { TabletConsoleLog } from "../../../tools/TabletConsoleLog.js";
-import { ImportRepositoryGUI } from "./ImportRepositoryGUI.js";
+import { UserMenuMessages } from "./language/GUILanguage.js";
+import { ManageLibrariesDialog } from "../../userlibraries/gui/ManageLibrariesDialog.js";
+import { UserLibraryMessages } from "../../userlibraries/language/UserLibraryMessages.js";
 
 
 declare var BUILD_DATE: string;
@@ -51,6 +52,8 @@ export class MainMenu {
         let that = this;
         let editor = this.main.getMainEditor();
 
+        let language = this.main.guiState.language ?? "de";
+
         let mainMenu: Menu = {
             items: [
                 {
@@ -74,16 +77,27 @@ export class MainMenu {
                                     if (pruefung != null) {
                                         name = pruefung.name.replace(/\//g, "_") + " (" + user.familienname + " " + user.rufname + "; " + user.username + ")";
                                     }
-                                    downloadFile(await WorkspaceExporter.exportWorkspace(ws), name + ".json");
+                                    downloadFile(await WorkspaceExporter.exportWorkspace(ws), name + ".json"); WorkspaceExporter.reportMissingLibraries();
                                 }
                             },
                             {
-                                identifier: GuiMessages.ExportAllWorkspaces(),
+                                identifier: GuiMessages.ExportAllWorkspacesAsJSon(),
                                 action: async () => {
                                     let name: string = "all_workspaces";
                                     let user = this.main.user;
                                     let workspaces = await WorkspaceExporter.exportAllWorkspaces(this.main);
-                                    downloadFile(workspaces, name + ".json");
+                                    downloadFile(workspaces, name + ".json"); WorkspaceExporter.reportMissingLibraries();
+                                    alert(GuiMessages.ExportAllWorkspacesDone());
+                                }
+                            },
+                            {
+                                identifier: GuiMessages.ExportAllWorkspacesAsZip(),
+                                action: async () => {
+                                    let name: string = "all_workspaces.zip";
+                                    let workspaces = await WorkspaceExporter.exportAllWorkspacesToZipfile(this.main);
+                                    let blob = <Uint8Array<ArrayBuffer>>await workspaces.generateAsync({ type: "uint8array" })
+                                    downloadFile(new Blob([blob]), name, true); WorkspaceExporter.reportMissingLibraries();
+                                    alert(GuiMessages.ExportAllWorkspacesDone());
                                 }
                             }
 
@@ -99,6 +113,7 @@ export class MainMenu {
                             { identifier: "-" },
                             { identifier: GuiMessages.Copy(), action: () => { editor.getAction("editor.action.clipboardCopyAction").run(); } },
                             { identifier: GuiMessages.Cut(), action: () => { editor.getAction("editor.action.clipboardCutAction").run(); } },
+                            { identifier: GuiMessages.Paste(), action: () => { editor.getAction("myPaste").run(); } },
                             { identifier: GuiMessages.CopyToTop(), action: () => { editor.getAction("editor.action.copyLinesUpAction").run(); } },
                             { identifier: GuiMessages.CopyToBottom(), action: () => { editor.getAction("editor.action.copyLinesDownAction").run(); } },
                             { identifier: GuiMessages.MoveToTop(), action: () => { editor.getAction("editor.action.moveLinesUpAction").run(); } },
@@ -174,39 +189,36 @@ export class MainMenu {
                                     this.main.editor.editor.updateOptions({ wordWrap: wordWrap });
                                 }
                             },
+                            {
+                                identifier: GuiMessages.SetDefaultFontSize(),
+                                action: () => {
+                                    this.main.editor.setFontSize(14);
+                                }
+                            }
 
                         ]
                     }
                 },
                 {
-                    identifier: GuiMessages.Repository(), subMenu: {
+                    identifier: GuiMessages.Resources(), subMenu: {
                         items: [
                             {
                                 identifier: GuiMessages.ConfigureOwnRepositories(),
-                                action: () => { this.main.repositoryUpdateManager.show(null) }
+                                action: () => { this.main.repositoryManager.show() }
                             },
+                            { identifier: "-" },
                             {
-                                identifier: GuiMessages.Checkout(),
-                                action: () => { this.main.repositoryCheckoutManager.show(null) }
+                                identifier: UserLibraryMessages.manageLibraries(),
+                                action: () => { new ManageLibrariesDialog(this.main).open() }
                             },
-                            {
-                                identifier: GuiMessages.importRepository(),
-                                action: () => { new ImportRepositoryGUI(this.main).show(); }
-                            },
-                        ]
-                    }
-                },
-                {
-                    identifier: GuiMessages.Sprites(), subMenu: {
-                        items: [
+                            { identifier: "-" },
                             {
                                 identifier: GuiMessages.AddOwnSprites(),
                                 action: () => { this.main.spriteManager.show() }
                             },
-                            { identifier: "-" },
                             {
                                 identifier: GuiMessages.SpriteCatalogue(),
-                                link: serverURL + "spriteLibrary.html?csrfToken=" + csrfToken + "&lang=" + (user.gui_state.language ?? "de")
+                                link: serverURL + "spriteLibrary.html?csrfToken=" + csrfToken + "&lang=" + language
                             },
                         ]
                     }
@@ -219,15 +231,11 @@ export class MainMenu {
                                 identifier: GuiMessages.VideoTutorials(),
                                 link: "https://www.learnj.de/doku.php?id=api:ide_manual:start"
                             },
+                            { identifier: "-" },
                             {
                                 identifier: GuiMessages.JavaTutorial(),
                                 link: "https://www.learnj.de/doku.php"
                             },
-                            // {
-                            //     identifier: "Materialien für Lehrkräfte",
-                            //     link: "servlet/teachers/index.html"
-                            // },
-                            { identifier: "-" },
                             {
                                 identifier: GuiMessages.APIDoc(),
                                 link: "https://www.learnj.de/doku.php?id=api:documentation:start"
@@ -236,12 +244,30 @@ export class MainMenu {
                             {
                                 identifier: GuiMessages.APIReference(),
                                 //link: "https://www.learnj.de/doku.php?id=api:documentation:start"
-                                link: serverURL + "api_documentation.html?csrfToken=" + csrfToken + "&lang=" + (user.gui_state.language ?? "de")
+                                link: serverURL + "api_documentation.html?csrfToken=" + csrfToken + "&lang=" + language
                             },
                             { identifier: "-" },
                             {
+                                identifier: GuiMessages.PythonTutorial(),
+                                link: "https://www.python-ide.de/doku.php"
+                            },
+                            { identifier: "-" },
+                            {
+                                identifier: GuiMessages.AssemblerTutorial(),
+                                link: "https://www.learnj.de/1213/doku.php?id=rechner:assembler:start"
+                            },
+                            {
+                                identifier: GuiMessages.AssemblerDoku(),
+                                link: "https://www.learnj.de/1213/doku.php?id=anhang:assembler:start"
+                            },
+                            // {
+                            //     identifier: "Materialien für Lehrkräfte",
+                            //     link: "servlet/teachers/index.html"
+                            // },
+                            { identifier: "-" },
+                            {
                                 identifier: GuiMessages.Shortcuts(),
-                                link: serverURL + "shortcuts.html?csrfToken=" + csrfToken + "&lang=" + (user.gui_state.language ?? "de")
+                                link: serverURL + "shortcuts.html?csrfToken=" + csrfToken + "&lang=" + language
                             },
                             { identifier: "-" },
                             {
@@ -318,30 +344,42 @@ export class MainMenu {
             mainMenu.items[0].subMenu.items.push(
                 {
                     identifier: GuiMessages.ClassesUserTests(),
-                    link: serverURL + "administration_mc.html?csrfToken=" + csrfToken + "&lang=" + (user.gui_state.language ?? "de")
+                    action: async () => {
+                        let response = await ajaxAsync("servlet/getSingleUseSessionToken", {}) as GetSingleUseSessionTokenResponse;
+                        if (response.success) {
+                            if(this.main.isProduction){
+
+                                let url = window.location.origin.replace("www.", ""). replace("https://", "https://teacherbackend.");
+
+                                window.open(url + "?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + language);
+                            } else {
+                                window.open("http://localhost:3001?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + language);
+                            }
+                        }
+                    }
                 }
             )
         }
 
-        if (user != null && (user.is_admin)) {
-            mainMenu.items[0].subMenu.items.push(
-                {
-                    identifier: GuiMessages.ServerStatistics(),
-                    link: serverURL + "statistics.html?csrfToken=" + csrfToken + "&lang=" + (user.gui_state.language ?? "de")
-                }, {
-                identifier: GuiMessages.ShutdownServer(),
-                action: () => {
-                    if (confirm(GuiMessages.ReallyShutdownServer())) {
-                        ajax("shutdown", {}, () => {
-                            alert(GuiMessages.ServerShutdownDone());
-                        }, (message) => {
-                            alert(message);
-                        })
-                    }
-                }
-            }
-            )
-        }
+        // if (user != null && (user.is_admin)) {
+        //     mainMenu.items[0].subMenu.items.push(
+        //         {
+        //             identifier: GuiMessages.ServerStatistics(),
+        //             link: serverURL + "statistics.html?csrfToken=" + csrfToken + "&lang=" + language
+        //         }, {
+        //         identifier: GuiMessages.ShutdownServer(),
+        //         action: () => {
+        //             if (confirm(GuiMessages.ReallyShutdownServer())) {
+        //                 ajax("shutdown", {}, () => {
+        //                     alert(GuiMessages.ServerShutdownDone());
+        //                 }, (message) => {
+        //                     alert(message);
+        //                 })
+        //             }
+        //         }
+        //     }
+        //     )
+        // }
 
         mainMenu.items[0].subMenu.items.push({
             identifier: GuiMessages.Settings(),

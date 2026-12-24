@@ -2,9 +2,11 @@ import { BaseMonacoProvider } from "../../common/monacoproviders/BaseMonacoProvi
 import { JavaLanguage } from "../JavaLanguage.ts";
 import { SignatureHelpMessages } from "../language/SignatureHelpMessages.ts";
 import { JavaCompiledModule, JavaMethodCallPosition } from "../module/JavaCompiledModule.ts";
+import { JavaRepl } from "../parser/repl/JavaRepl.ts";
 import { JavaArrayType } from "../types/JavaArrayType.ts";
 import { JavaMethod } from "../types/JavaMethod.ts";
 import * as monaco from 'monaco-editor'
+import { ExpressionEditorRegistry } from "../../common/debugger/visual/ExpressionEditorRegistry.ts";
 
 
 export class JavaSignatureHelpProvider extends BaseMonacoProvider implements monaco.languages.SignatureHelpProvider {
@@ -17,10 +19,10 @@ export class JavaSignatureHelpProvider extends BaseMonacoProvider implements mon
     }
 
     signatureHelpTriggerCharacters?: readonly string[] = ['(', ',', ';', '<', '>', '=']; // semicolon, <, >, = for for-loop, if, while, ...
-    signatureHelpRetriggerCharacters?: readonly string[] = [' '];
+    signatureHelpRetriggerCharacters?: readonly string[] = [' ', ','];
 
-    provideSignatureHelp(model: monaco.editor.ITextModel, position: monaco.Position, token: monaco.CancellationToken, context: monaco.languages.SignatureHelpContext):
-        monaco.languages.ProviderResult<monaco.languages.SignatureHelpResult> {
+    async provideSignatureHelp(model: monaco.editor.ITextModel, position: monaco.Position, token: monaco.CancellationToken, context: monaco.languages.SignatureHelpContext):
+        Promise<monaco.languages.SignatureHelpResult> {
 
         let that = this;
         if (model.getLanguageId() != 'myJava') return undefined;
@@ -32,24 +34,27 @@ export class JavaSignatureHelpProvider extends BaseMonacoProvider implements mon
 
 
         let onlineIDEConsole = main.getBottomDiv()?.console;
-        if (onlineIDEConsole?.editor?.getModel() == model) {
-            onlineIDEConsole.compile();
-            module = main.getRepl().getCurrentModule();
+        let expressionEditorContext = ExpressionEditorRegistry.get(model);
+        if (expressionEditorContext) {
+            // expression editor of the visual debugger
+            module = expressionEditorContext.compileForCodeAssistance(model.getValue(monaco.editor.EndOfLinePreference.LF, false));
+        } else if (onlineIDEConsole?.editor?.getModel() == model) {
+            let text = model.getValue(monaco.editor.EndOfLinePreference.LF, false);
+            module = (<JavaRepl>main.getRepl()).compileForCodeAssistance(text);
         } else {
             module = <JavaCompiledModule>main.getCurrentWorkspace()?.getModuleForMonacoModel(model);
+            if (module?.isMoreThanOneVersionAheadOfLastCompilation()) {
+                await main.getCompiler().waitTillCompilationFinished();
+                module = <JavaCompiledModule>main.getCurrentWorkspace()?.getModuleForMonacoModel(model);
+            }
         }
 
         if (!module) return;
 
         let structureHelpEnabled = main.getSettings().getValue("editor.contextSensitiveHelp.StructureStatements") === 'true';
 
-        return new Promise(async (resolve, reject) => {
+        return JavaSignatureHelpProvider.provideSignatureHelpLater(module, model, position, token, context, structureHelpEnabled);
 
-            await main.getCurrentWorkspace()?.ensureModuleIsCompiled(module);
-
-            resolve(JavaSignatureHelpProvider.provideSignatureHelpLater(module, model, position, token, context, structureHelpEnabled));
-
-        });
 
     }
 
@@ -59,6 +64,8 @@ export class JavaSignatureHelpProvider extends BaseMonacoProvider implements mon
         context: monaco.languages.SignatureHelpContext,
         structureHelpEnabled: boolean):
         monaco.languages.SignatureHelpResult {
+
+        if (!(module instanceof JavaCompiledModule)) return { value: { activeParameter: 0, activeSignature: 0, signatures: [] }, dispose: () => { } };
 
         let methodCallPositions = module.methodCallPositions[position.lineNumber];
 

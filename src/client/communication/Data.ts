@@ -1,9 +1,19 @@
+import type { VisualDebuggerConfiguration } from "../../compiler/common/debugger/visual/VisualDebuggerConfiguration.js"
 import { SerializedClassDiagram } from "../main/gui/diagrams/classdiagram/ClassDiagram.js"
-import { SettingValues } from "../settings/SettingsMetadata.js";
 
-export interface BaseResponse {
+export type Application = 1 | 2;    // 1 == OnlineIDE, 2 == SQLIDE
+
+export type BaseResponse = {
     success: boolean;
     message: string;
+}
+
+export type EnrolToClassRequest = {
+    key: string;
+}
+
+export type EnrolToClassResponse = BaseResponse & {
+    className?: string;
 }
 
 export type GuiState = {
@@ -37,7 +47,11 @@ export type ViewMode = {
 
 
 export type WorkspaceSettings = {
-    libraries: string[]
+    language: string,
+    libraries?: string[],
+    assemblyArchitecture?: string,
+    /** configuration of the visual debugger (tab "Visualized" of the debugger view) */
+    visualDebugger?: VisualDebuggerConfiguration
 }
 
 export type FileData = {
@@ -77,11 +91,12 @@ export type WorkspaceData = {
     readonly: boolean,
 
     spritesheet_id: number,
-
+    /** user library versions the workspace uses (sent by the server, ignored when sent back: see setWorkspaceUserLibraries) */
+    user_library_version_ids?: number[],
     grade?: string,
     points?: string,
-    comment?: string,
-    attended_exam?: boolean
+    comment?: string
+
 }
 
 export type Workspaces = {
@@ -101,10 +116,15 @@ export type UserData = {
     familienname: string,
     rufname: string,
     currentWorkspace_id?: number,
-    gui_state?: GuiState,
+    sql_current_workspace_id?: number,
+
+    gui_state?: string, // serialized GuiState
+    sql_gui_state?: any,
+    settings?: string, // serialized SettingValues 
+    sql_settings?: any,
+
     password?: string,
     is_testuser?: boolean,
-    settings?: SettingValues,
 
     vidis_sub?: string,
     vidis_klasse?: string,
@@ -133,7 +153,9 @@ export type GetUserDataResponse = {
     success: boolean,
     user: UserData,
     classdata: ClassData[], // null if !is_teacher
-    schoolName: string
+    schoolName: string,
+    vidisSchoolId: string | null,
+    schoolSettings: string, // serialized SettingValues
 }
 
 export type GetSchoolDataRequest = {
@@ -151,6 +173,7 @@ export type GetClassesDataRequest = {
 
 export type GetClassesDataResponse = {
     success: boolean,
+    message: string,
     classDataList: ClassData[]
 }
 
@@ -160,6 +183,7 @@ export type GetTeacherDataRequest = {
 
 export type GetTeacherDataResponse = {
     success: boolean,
+    message: string,
     teacherData?: TeacherData[],
     classesWithoutTeacher: ClassData[]
 }
@@ -195,6 +219,7 @@ export type TeacherData = {
 export type LoginRequest = {
     username: string,
     password: string,
+    application: Application,
     singleUseToken: string | undefined
 }
 
@@ -205,14 +230,11 @@ export type LoginResponse = {
     workspaces: Workspaces,
     isTestuser: boolean,
     activePruefung: Pruefung,
-    sqlIdeForOnlineIdeClient: string,
-    userSettings: SettingValues,   // new user settings
-    classSettings: SettingValues, // settings for class if user is student
-    schoolSettings: SettingValues // settings for school
-}
-
-export type CheckIfPruefungIsRunningResponse = {
-    runningPruefung: Pruefung | null
+    classSettings: string, // settings for class if user is student; serialized SettingValues
+    schoolSettings: string, // settings for school; serialized SettingValues
+    vidis_id_token?: string,
+    penaltyTimeInSeconds: number,
+    isProduction: boolean
 }
 
 export type LogoutRequest = {
@@ -229,18 +251,21 @@ export type SendUpdatesRequest = {
     owner_id: number,
     userId: number,
     currentWorkspaceId: number,
-    getModifiedWorkspaces: boolean
+    getModifiedWorkspaces: boolean,
+    logout?: boolean,
+    gui_state?: string
 }
 
 export type SendUpdatesResponse = {
     success: boolean,
+    message: string,
     workspaces: Workspaces,
     filesToForceUpdate: FileData[],
     activePruefung: Pruefung
 }
 
 export type UpdateGuiStateRequest = {
-    gui_state: GuiState,
+    gui_state: string,
     userId: number
 }
 
@@ -266,6 +291,7 @@ export type MoveFileRequest = {
 
 export type CRUDResponse = {
     success: boolean,
+    message: string,
     id?: number, // in case of create
     error: string
 }
@@ -307,6 +333,7 @@ export type GetWorkspacesRequest = {
 
 export type GetWorkspacesResponse = {
     success: boolean,
+    message: string,
     workspaces: Workspaces
 }
 
@@ -330,6 +357,7 @@ export type DuplicateWorkspaceRequest = {
 
 export type DuplicateWorkspaceResponse = {
     workspace: WorkspaceData, // new Workspace (with copied files)
+    success: boolean,
     message: string
 }
 
@@ -690,7 +718,7 @@ export type ImportSchoolsResponse = {
  */
 
 export type GetTemplateRequest = {
-    token: string
+    databaseCode: string
 }
 
 
@@ -714,7 +742,7 @@ export type ObtainSqlTokenResponse = {
 }
 
 export type GetDatabaseRequest = {
-    token: string
+    databaseCode: string
 }
 
 export type getDatabaseResponse = {
@@ -724,12 +752,24 @@ export type getDatabaseResponse = {
     error: string
 }
 
+export type RegisterPushClientForDatabaseRequest = { databaseCode: string, registerOrUnregister: "register" | "unregister" }
+
+export type RegisterPushClientForDatabaseResponse = { success: boolean, message: string }
+
+export type DatabaseChangedPushMessage = {
+    databaseId: number,
+    firstNewStatementIndex?: number,
+    newStatements?: string[],
+    rollbackToVersion?: number
+}
+
+
 /**
  * Database WebSocket
  */
 
 export type JAddStatementRequest = {
-    token: string,
+    databaseCode: string,
     version_before: number,
     statements: string[]
 }
@@ -742,8 +782,8 @@ export type JAddStatementResponse = {
 }
 
 export type JRollbackStatementRequest = {
-    token: string,
-    current_version: number
+    databaseCode: string,
+    version: number
 }
 
 export type JRollbackStatementResponse = {
@@ -804,22 +844,6 @@ export type KeepAliveMessageFromServer = {
 }
 
 
-/**
- * Long polling database listener
- */
-export type DatabaseLongPollingListenerRequest = {
-    token: string,
-    listenerIdentifier: number
-}
-
-export type LongPollingListenerResponse = {
-    success: boolean,
-    message: string,
-    firstNewStatementIndex: number,
-    newStatements: string[],
-    rollbackToVersion: number
-}
-
 export type UploadSpriteResponse = {
     success: boolean,
     message: string,
@@ -853,7 +877,8 @@ export type Pruefung = {
     template_workspace_b_id: number,
     pruefungStudentGroups?: {studentGroups: PruefungStudentGroupWithId[]},
     pruefungStudentModes?: {studentModes: PruefungStudentModeWithId[]},
-    state: PruefungState;
+    state: PruefungState,
+    application: Application
 }
 
 export type CRUDPruefungRequest = {
@@ -918,6 +943,8 @@ export type WorkspaceShortData = {
 }
 
 export type GetPruefungenForLehrkraftResponse = {
+    success: boolean,
+    message: string,
     pruefungen: Pruefung[];
     klassen: KlassData[];
     workspaces: WorkspaceShortData[];
@@ -933,15 +960,31 @@ export type UpdatePruefungSchuelerDataRequest = {
     attributesToUpdate: string;
 }
 
-export type VidisNewUserRequest = {
-    singleUseToken: string,
-    username?: string,
-    password?: string,
+export type GetGradeRequest = {
+    schuelerId: number;
+    pruefungId: number;
+}
 
-    // alternative:
-    rufname?: string,
-    familienname?: string,
-    klasse?: string,
+export type GradeData = {
+    user_id: number;
+    pruefung_id: number;
+    grade: string;
+    points: string;
+    comment: string;
+}
+
+export type CreateOrUpdateGradeRequest = {
+    schuelerId: number;
+    pruefungId: number;
+    grade: string;
+    points: string;
+    comment: string;
+}
+
+export type GetGradeResponse = {
+    grade: GradeData;
+    success: boolean;
+    message: string;
 }
 
 export type GetSpritesheetIdForWorkspaceRequest = {
@@ -949,6 +992,8 @@ export type GetSpritesheetIdForWorkspaceRequest = {
 }
 
 export type GetSpritesheetIdForWorkspaceResponse = {
+    success: boolean,
+    message: string,
     spritesheet_id: number
 }
 
@@ -958,15 +1003,16 @@ export type GetSettingsRequest = {
 
 export type GetSettingsResponse = {
     success: boolean,
-    classSettings: {classId: number, className: string, settings: SettingValues}[] | null, // settings for classes if user is teacher
-    schoolSettings: SettingValues | null // settings for school if user is schooladmin
+    message: string,
+    classSettings: {classId: number, className: string, settings: string}[] | null, // settings for classes if user is teacher
+    schoolSettings: string | null // settings for school if user is schooladmin
 }
 
 export type UpdateSettingsDataRequest = {
     userId?: number,
     klasseId?: number,
     schuleId?: number,
-    settings: SettingValues
+    settings: string
 }
 
 export type UpdateSettingsDataResponse = {
@@ -1023,4 +1069,10 @@ export type SetPruefungStudentModeRequest = {
     pruefung_id: number,
     student_id: number,
     mode: PruefungStudentMode
+}
+
+export type GetSingleUseSessionTokenResponse = {
+    success: boolean,
+    singleUseSessionToken: string,
+    message: string
 }

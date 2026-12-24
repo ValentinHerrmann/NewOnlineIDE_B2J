@@ -22,7 +22,7 @@ type Position = {
 }
 
 enum DirectionDelta {
-    left = 1, right = -1, front = 0, none
+    left = 1, right = -1, front = 0, none = 2
 }
 
 export class JavaKaraWorldClass extends FilledShapeClass {
@@ -131,7 +131,7 @@ export class JavaKaraWorldClass extends FilledShapeClass {
 
     withDirection(direction: number, delta: DirectionDelta, x: number, y: number): {x: number, y: number}{
         if(delta == DirectionDelta.none) return {x: x, y: y};
-        let dirNew = KaraSprite.directions[(direction + delta) % KaraSprite.directions.length];
+        let dirNew = KaraSprite.directions[(direction + delta + KaraSprite.directions.length) % KaraSprite.directions.length];
         x += dirNew.dx;
         y += dirNew.dy;
         return {x: x, y: y};
@@ -176,8 +176,7 @@ export class JavaKaraWorldClass extends FilledShapeClass {
         }
 
         if (this.fillColor != null) {
-            this.backgroundGraphics.fill(this.fillColor);
-            this.backgroundGraphics.alpha = this.fillAlpha;
+            this.backgroundGraphics.fill({ color: this.fillColor, alpha: this.fillAlpha });
         }
 
         if (this.borderColor != null) {

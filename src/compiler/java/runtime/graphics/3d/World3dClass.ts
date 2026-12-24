@@ -6,14 +6,13 @@ import { DOM } from '../../../../../tools/DOM';
 import { CallbackParameter } from '../../../../common/interpreter/CallbackParameter';
 import { Interpreter } from '../../../../common/interpreter/Interpreter';
 import { Thread } from '../../../../common/interpreter/Thread';
-import { ThreadState } from "../../../../common/interpreter/ThreadState";
 import { JRC } from '../../../language/JavaRuntimeLibraryComments';
 import { LibraryDeclarations } from '../../../module/libraries/DeclareType';
 import { NonPrimitiveType } from '../../../types/NonPrimitiveType';
 import { ObjectClass } from '../../system/javalang/ObjectClassStringClass';
 import { ActorManager } from '../ActorManager';
 import { ActorType, IActor } from '../IActor';
-import { MouseManager } from '../MouseManager2D';
+import { MouseListenerWorld, MouseManager } from '../MouseManager2D';
 import { IWorld3d } from './IWorld3d';
 import { GraphicSystem } from '../../../../common/interpreter/GraphicsManager';
 import { ColorHelper } from '../../../lexer/ColorHelper';
@@ -26,13 +25,17 @@ import type { Light3dClass } from './lights/Light3dClass';
 import type { Camera3dClass } from './camera/Camera3dClass';
 import { FastSpriteManager3d } from './FastSprite/FastSpriteManager3d';
 import { RuntimeExceptionClass } from '../../system/javalang/RuntimeException';
+import { BaseWorldClass } from '../BaseWorldClass';
+import { VectorClass } from '../../system/collections/VectorClass';
+import { Vector3Class } from './Vector3Class';
+import { SystemClassKeys } from "../../../types/RuntimeNames.ts";
 // import { DirectionalLight3dClass } from './lights/DirectionalLight3dClass';
 // import { AmbientLight3dClass } from './lights/AmbientLight3dClass';
 
 
-export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem {
+export class World3dClass extends BaseWorldClass implements IWorld3d, GraphicSystem, MouseListenerWorld {
     static __javaDeclarations: LibraryDeclarations = [
-        { type: "declaration", signature: "class World3d" },
+        { type: "declaration", signature: "class World3d extends BaseWorld" },
 
         { type: "method", signature: "World3d()", java: World3dClass.prototype._cj$_constructor_$World3d$ },
 
@@ -42,8 +45,6 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
 
         { type: "method", signature: "void setCursor(string cursor)", native: World3dClass.prototype._setCursor, comment: JRC.world3dSetCursorComment },
         { type: "method", signature: "void clear()", native: World3dClass.prototype._clear, comment: JRC.world3dClearComment },
-
-        { type: "method", signature: "void addMouseListener(MouseListener mouseListener)", template: `§1.mouseListener.addMouseListener(§2);`, comment: JRC.world3dAddMouseListenerComment },
 
         { type: "method", signature: "Light3d[] getLights()", template: `§1.lights.slice()`, comment: JRC.worldGetLightsComment },
         { type: "method", signature: "void removeAllLights()", native: World3dClass.prototype._removeAllLights, comment: JRC.worldRemoveAllLightsComment },
@@ -57,6 +58,8 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
 
         { type: "method", signature: "static World3d getWorld3d()", java: World3dClass._getWorld3d, comment: JRC.getWorld3dComment },
 
+        {type: "method", signature: "Vector3 getVectorFromCameraThroughScreenPoint(double screenXRelative, double screenYRelative)", native: World3dClass.prototype._getVectorPointingfromCameraToScreenPoint, comment: JRC.world3dGetVectorFromCameraThroughScreenPointComment}
+
 
     ]
 
@@ -65,12 +68,9 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
     width: number = 800;
     height: number = 600;
 
-    graphicsDiv?: HTMLDivElement;
     resizeObserver?: ResizeObserver;
 
     actorManager!: ActorManager;
-
-    mouseManager!: MouseManager;
 
     scene: THREE.Scene;
     renderer: THREE.WebGLRenderer;
@@ -86,9 +86,12 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
 
     fastSpriteManager: FastSpriteManager3d;
 
+    interpreter: Interpreter;
+
     _cj$_constructor_$World3d$(t: Thread, callback: CallbackParameter) {
 
         let interpreter = t.scheduler.interpreter;
+        this.interpreter = interpreter;
 
         interpreter.eventManager.once("resetRuntime", () => {
             this.destroyWorld(interpreter);
@@ -103,9 +106,7 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
             return existingWorld;
         }
 
-        let oldState = t.state;
-        // t.scheduler.suspendThread(t);
-        t.state = ThreadState.waiting;
+        const token = t.block();
 
         interpreter.storeObject("World3dClass", this);
 
@@ -130,7 +131,7 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
 
         this.scene = new THREE.Scene();
         let cameraThree = new THREE.PerspectiveCamera(75, this.width / this.height, 0.1, 1000);
-        this.currentCamera = new t.classes["PerspectiveCamera3d"]();
+        this.currentCamera = new t.classes[SystemClassKeys.PerspectiveCamera3d]();
         this.currentCamera.camera3d = cameraThree;
 
         this.changeResolution(interpreter, this.width, this.height);
@@ -156,14 +157,14 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
 
         this.orbitControls = new OrbitControls(this.currentCamera.camera3d, this.renderer.domElement);
 
-        const light1 = new t.classes["DirectionalLight3d"]();
+        const light1 = new t.classes[SystemClassKeys.DirectionalLight3d]();
         light1.world3d = this;
         light1.light.position.set(10, 5, 3);
         light1.light.intensity = 1.5;
         this.scene.add(light1.light);
         this.lights.push(light1);
 
-        const light2 = new t.classes["AmbientLight3d"]();
+        const light2 = new t.classes[SystemClassKeys.AmbientLight3d]();
         light2.world3d = this;
         light2.light.intensity = 0.5;
         this.scene.add(light2.light);
@@ -174,7 +175,8 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
 
         this.addCallbacks(interpreter);
 
-        // this.mouseManager = new MouseManager(this);
+        this.mouseManager = new MouseManager(this, this.graphicsDiv, interpreter.graphicsManager?.coordinatesDiv);
+        this.mouseManager.registerListeners();
 
 
         this.textureManager3d = new TextureManager3d();
@@ -185,31 +187,20 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
             // console.log("Vor createSprite");
             // this.fastSpriteManager.createSprite(1, "Spawnable", 0);
             // console.log("Nach createSprite");
-            t.state = oldState;
-            // t.scheduler.restoreThread(t);
-            t.state = oldState;
-            t.s.push(this);
-            if (callback) callback();
+            if (t.unblock(token, this) && callback) callback();
         })
 
     }
 
     startAnimationLoop(interpreter: Interpreter) {
-        //interpreter.isExternalTimer = true;
-
         let render = () => {
             this.renderer.render(this.scene, this.currentCamera.camera3d);
-            //this.tick(33, interpreter);
         }
 
         this.renderer.setAnimationLoop(render);
 
     }
 
-
-    tick(msLeft: number, interpreter: Interpreter) {
-        interpreter.timerFunction(msLeft);
-    }
 
     addCallbacks(interpreter: Interpreter) {
         let onResetRuntimeCallback = () => {
@@ -222,7 +213,7 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
         let onProgramStoppedCallback = () => {
             this.onProgramStopped();
             interpreter.eventManager.off(onProgramStoppedCallback);
-            // this.mouseManager.unregisterListeners();
+            this.mouseManager.unregisterListeners();
         }
 
         interpreter.eventManager.on("resetRuntime", onResetRuntimeCallback)
@@ -231,6 +222,8 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
     }
 
     destroyWorld(interpreter: Interpreter) {
+        this.mouseManager?.unregisterListeners();
+
         while (this.objects.length > 0) this.objects.pop().destroy();
         this.resizeObserver?.disconnect();
         this.renderer?.dispose();
@@ -238,7 +231,6 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
         this.graphicsDiv?.remove();
         interpreter.deleteObject("World3dClass");
         interpreter.deleteObject("robotWorldClass");
-        interpreter.isExternalTimer = false;
         this.fastSpriteManager?.destroy();
         this.textureManager3d?.destroy();
     }
@@ -287,6 +279,25 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
         // this.app!.canvas.style.width = newCanvasWidth + "px";
         // this.app!.canvas.style.height = newCanvasHeight + "px";
 
+    }
+
+    _getVectorPointingfromCameraToScreenPoint(xRelative: number, yRelative: number): Vector3Class {
+        if (!this.currentCamera?.camera3d) return new Vector3Class(0, 0, 0);
+
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        // Normalize screen position between -1 and 1
+        mouse.x = xRelative * 2 - 1;
+        mouse.y = -yRelative * 2 + 1;  // 0 at top, so invert y
+
+        // Update the ray with the camera and mouse position
+        raycaster.setFromCamera(mouse, this.currentCamera.camera3d);
+
+        // The resulting vector from the camera out into the scene
+        const directionVector = raycaster.ray.direction;
+
+        return new Vector3Class(directionVector.x, directionVector.y, directionVector.z);
     }
 
     onProgramStopped() {
@@ -364,14 +375,14 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
         while (this.lights.length > 0) this.scene.remove(this.lights.pop().light)
     }
 
-    _removeLight(light: Light3dClass){
+    _removeLight(light: Light3dClass) {
         let index = this.lights.indexOf(light);
-        if(index < 0) return;
+        if (index < 0) return;
         this.scene.remove(light.light);
         this.lights.splice(index, 1);
     }
 
-    _addLight(light: Light3dClass){
+    _addLight(light: Light3dClass) {
         this.lights.push(light);
         this.scene.add(light.light);
     }
@@ -405,5 +416,15 @@ export class World3dClass extends ObjectClass implements IWorld3d, GraphicSystem
         t.s.push(w);
     }
 
+    getInterpreter(): Interpreter {
+        return this.interpreter;
+    }
+
+    normalizedCoordinatesToXY(xNormalized: number, yNormalized: number): { x: number; y: number; } {
+        return {
+            x: xNormalized,
+            y: yNormalized
+        };
+    }
 }
 

@@ -14,6 +14,7 @@ export enum TokenType {
     true,
     false,
     // keywords
+    keywordImport,
     keywordPrint,
     keywordPrintln,
     keywordClass,
@@ -105,6 +106,7 @@ export enum TokenType {
 
     ternaryOperator,  // ?-Operator
     colon, //:
+    doubleColon, // :: (method reference)
     ellipsis, // ...
 
     not,    // !
@@ -153,7 +155,10 @@ export enum TokenType {
     methodCall,
     newObject,
     initialFieldAssignementInMainProgram,
-    firstMainProgramStatement,
+    switchExpression,   // switch used as expression: int x = switch(a) { case 1 -> 10; default -> 0; };
+    yieldStatement,     // yield value; inside a switch expression
+    typePattern,        // case Circle c, o instanceof String s, var x inside a record pattern
+    recordPattern,      // case Point(int x, var y), o instanceof Line(Point a, Point b)
 
     // additional AST node types
     global,
@@ -170,6 +175,7 @@ export enum TokenType {
     instanceInitializerBlock,
     staticInitializerBlock,
     anonymousClass,
+    methodReference,    // e.g. String::length, list::add, ArrayList::new
 
     fieldDeclaration,
     methodDeclaration,
@@ -194,6 +200,7 @@ export var TokenTypeReadable: { [tt: number]: string } = {
     // constants
     [TokenType.integerLiteral]: JCM.identifier(),
     [TokenType.floatLiteral]: JCM.floatingPointLiteral(),
+    [TokenType.doubleConstant]: JCM.floatingPointLiteral(),
     [TokenType.booleanLiteral]: JCM.booleanLiteral(),
     [TokenType.stringLiteral]: JCM.stringLiteral(),
     [TokenType.charLiteral]: JCM.charLiteral(),
@@ -236,6 +243,7 @@ export var TokenTypeReadable: { [tt: number]: string } = {
     [TokenType.keywordCatch]: "catch",
     [TokenType.keywordFinally]: "finally",
     [TokenType.keywordVar]: "var",
+    [TokenType.keywordImport]: "import",
     [TokenType.keywordPrint]: "print",
     [TokenType.keywordPrintln]: "println",
     // keywordInt,
@@ -303,6 +311,7 @@ export var TokenTypeReadable: { [tt: number]: string } = {
     [TokenType.semicolon]: ";", // ;
 
     [TokenType.colon]: ":", // ;
+    [TokenType.doubleColon]: "::",
     [TokenType.ellipsis]: "...", // ;
 
     // comma
@@ -416,6 +425,7 @@ export var keywordList: { [keyword: string]: TokenType } = {
     "var": TokenType.keywordVar,
     "true": TokenType.true,
     "false": TokenType.false,
+    "import": TokenType.keywordImport,
     "print": TokenType.keywordPrint,
     "println": TokenType.keywordPrintln,
     // "int": TokenType.keywordInt,
@@ -429,6 +439,9 @@ export var EscapeSequenceList: { [keyword: string]: string } = {
     "n": "\n",
     "r": "\r",
     "t": "\t",
+    "b": "\b",
+    "f": "\f",
+    "s": " ",
     "\"": "\"",
     "'": "'",
     "\\": "\\"

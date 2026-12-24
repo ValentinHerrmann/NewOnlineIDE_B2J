@@ -9,13 +9,14 @@ import { NonPrimitiveType } from "../../types/NonPrimitiveType";
 import { NullPointerExceptionClass } from "../system/javalang/NullPointerExceptionClass";
 import { ObjectClass, StringClass } from "../system/javalang/ObjectClassStringClass";
 import { RuntimeExceptionClass } from "../system/javalang/RuntimeException";
-import { ActorManager } from "./ActorManager";
+import { JavaRuntime } from "../JavaRuntime";
+import type { ActorManager } from "./ActorManager";
 import { IActor } from "./IActor";
 import { IWorld } from "./IWorld";
 
-// TODO: Gampad support
+// TODO: Gamepad support
 /**
- * Base class of all Objects which have a act-method and kan sense keyboard or gamepad
+ * Base class of all Objects which have an act-method and kan sense keyboard or gamepad
  */
 export class ActorClass extends ObjectClass implements IActor {
     static __javaDeclarations: LibraryDeclarations = [
@@ -25,11 +26,11 @@ export class ActorClass extends ObjectClass implements IActor {
         { type: "method", signature: "void act()", java: ActorClass.prototype._mj$act$void$, comment: JRC.actorActMethodComment },
         { type: "method", signature: "void act(double deltaTime)", java: ActorClass.prototype._mj$act$void$double, comment: JRC.actorActMethodComment2 },
         { type: "method", signature: "void onKeyTyped(String key)", java: ActorClass.prototype._mj$onKeyTyped$void$String, comment: JRC.actorOnKeyTypedComment },
-        { type: "method", signature: "void onKeyUp(String key)", java: ActorClass.prototype._mj$onKeyUp$void$String },
-        { type: "method", signature: "void onKeyDown(String key)", java: ActorClass.prototype._mj$onKeyDown$void$String },
+        { type: "method", signature: "void onKeyUp(String key)", java: ActorClass.prototype._mj$onKeyUp$void$String, comment: JRC.actorOnKeyUpComment },
+        { type: "method", signature: "void onKeyDown(String key)", java: ActorClass.prototype._mj$onKeyDown$void$String, comment: JRC.actorOnKeyDownComment },
         { type: "method", signature: "void destroy()", java: ActorClass.prototype._mj$destroy$void$ },
-        { type: "method", signature: "final boolean isKeyUp(string key)", java: ActorClass.prototype._mj$isKeyUp$boolean$string, comment: JRC.actorOnKeyUpComment },
-        { type: "method", signature: "final boolean isKeyDown(string key)", java: ActorClass.prototype._mj$isKeyDown$boolean$string, comment: JRC.actorOnKeyDownComment },
+        { type: "method", signature: "final boolean isKeyUp(string key)", java: ActorClass.prototype._mj$isKeyUp$boolean$string, comment: JRC.actorIsKeyUpComment },
+        { type: "method", signature: "final boolean isKeyDown(string key)", java: ActorClass.prototype._mj$isKeyDown$boolean$string, comment: JRC.actorIsKeyDownComment },
         { type: "method", signature: "final boolean isActing()", native: ActorClass.prototype._isActing, comment: JRC.actorIsActingComment },
         { type: "method", signature: "final boolean isDestroyed()", native: ActorClass.prototype._isDestroyed, comment: JRC.actorIsDestroyedComment },
         { type: "method", signature: "final void stopActing()", native: ActorClass.prototype._stopActing, comment: JRC.actorStopActingComment },
@@ -63,24 +64,25 @@ export class ActorClass extends ObjectClass implements IActor {
     * of the child class of actor is FULLY finished
     */
     _registerListeners(t: Thread) {
-        this.actorManager = t.scheduler.interpreter.actorManager;
-        if (this._mj$act$void$ != ActorClass.prototype._mj$act$void$) {
+        this.actorManager = JavaRuntime.of(t.scheduler.interpreter).actorManager;
+        // field isEmpty is set by installJavaStubs (codegenerator/RuntimeClasses.ts)
+        if (this._mj$act$void$ != ActorClass.prototype._mj$act$void$ && !this._mj$act$void$["isEmpty"]) {
             this.actorManager.registerActor(this, "act");
         }
 
-        if (this._mj$act$void$double != ActorClass.prototype._mj$act$void$double) {
+        if (this._mj$act$void$double != ActorClass.prototype._mj$act$void$double && !this._mj$act$void$double["isEmpty"]) {
             this.actorManager.registerActor(this, "actWithTime");
         }
 
-        if (this._mj$onKeyDown$void$String != ActorClass.prototype._mj$onKeyDown$void$String) {
+        if (this._mj$onKeyDown$void$String != ActorClass.prototype._mj$onKeyDown$void$String && !this._mj$onKeyDown$void$String["isEmpty"]) {
             this.actorManager.registerActor(this, "keyDown");
         }
 
-        if (this._mj$onKeyTyped$void$String != ActorClass.prototype._mj$onKeyTyped$void$String) {
+        if (this._mj$onKeyTyped$void$String != ActorClass.prototype._mj$onKeyTyped$void$String && !this._mj$onKeyTyped$void$String["isEmpty"]) {
             this.actorManager.registerActor(this, "keyPressed");
         }
 
-        if (this._mj$onKeyUp$void$String != ActorClass.prototype._mj$onKeyUp$void$String) {
+        if (this._mj$onKeyUp$void$String != ActorClass.prototype._mj$onKeyUp$void$String && !this._mj$onKeyUp$void$String["isEmpty"]) {
             this.actorManager.registerActor(this, "keyUp");
         }
 
@@ -172,7 +174,7 @@ export class ActorClass extends ObjectClass implements IActor {
     }
 
     static _mj$setCallActMethodFrequency$void$int$(t: Thread, frequency: number){
-        t.scheduler.interpreter.actorManager.setTimerFrequency(frequency);
+        JavaRuntime.of(t.scheduler.interpreter).actorManager.setTimerFrequency(frequency);
     };
 
 }

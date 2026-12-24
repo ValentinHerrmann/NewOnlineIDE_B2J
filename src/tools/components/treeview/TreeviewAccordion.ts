@@ -1,13 +1,12 @@
-import { Treeview } from './Treeview.ts';
-import '/assets/css/treeview.css';
-import '/assets/css/icons.css';
 import { DOM } from '../../DOM.ts';
-import { ExpandCollapseState } from '../ExpandCollapseComponent.ts';
+import { AccordionElementInterface } from './AccordionElementInterface.ts';
 import { TreeviewSplitter } from './TreeviewSplitter.ts';
+import '/assets/css/icons.css';
+import '/assets/css/treeview.css';
 
 export class TreeviewAccordion {
 
-    treeviewList: Treeview<any, any>[] = [];
+    ElementList: AccordionElementInterface[] = [];
     splitterList: TreeviewSplitter[] = [];
 
     debounceTimer: any;
@@ -41,12 +40,25 @@ export class TreeviewAccordion {
 
     }
 
+    remove(){
+        this._mainDiv.remove();
+    }
+
+    hide(){
+        this._mainDiv.style.display = "none";
+    }
+
+    show(){
+        this._mainDiv.style.display = "";
+        this.onResize(true);
+    }
+
     onResize(initial: boolean) {
-        let overallHeight = this.outerElementWithCorrectSize.getBoundingClientRect().height - (this.treeviewList.length * 1.0);
+        let overallHeight = this.outerElementWithCorrectSize.getBoundingClientRect().height - (this.ElementList.length * 1.0);
 
         let fixedHeight: number = 0;
         let variableHeight: number = 0;
-        for (let tv of this.treeviewList) {
+        for (let tv of this.ElementList) {
             if (!tv.isCollapsed()) {
                 variableHeight += tv.getTargetVariableHeight();
             }
@@ -55,23 +67,50 @@ export class TreeviewAccordion {
 
         let factor = variableHeight == 0 ? 0 : (overallHeight - fixedHeight) / variableHeight;
 
-        for (let tv of this.treeviewList) {
-            tv.outerDiv.style.flexBasis = "";
-            tv.outerDiv.style.flexGrow = "";
+        for (let tv of this.ElementList) {
+            tv.getOuterDiv().style.flexBasis = "";
+            tv.getOuterDiv().style.flexGrow = "";
         }
 
-        for (let tv of this.treeviewList) {
+        for (let tv of this.ElementList) {
 
             let height = (tv.isCollapsed() ? 0 : tv.getTargetVariableHeight()) * factor + tv.getFixedHeight();
-            tv.outerDiv.style.height = height + "px";
+            tv.getOuterDiv().style.height = height + "px";
             if (initial && !tv.isCollapsed()) tv._lastExpandedHeight = height;
         }
     }
 
-    addTreeview(treeview: Treeview<any, any>) {
-        this.treeviewList.push(treeview);
-        if (this.treeviewList.length > 1) {
-            this.splitterList.push(new TreeviewSplitter(this, this.treeviewList.length - 1));
+    /**
+     * Shows newElement instead of oldElement at the same place and with the same size (e.g. to switch between the
+     * files and the libraries of a workspace). newElement has to be created outside of the accordion (with a
+     * detached div as parent); oldElement stays usable and can be swapped back in later.
+     */
+    replaceElement(oldElement: AccordionElementInterface, newElement: AccordionElementInterface & { attachToAccordion?: (a: TreeviewAccordion) => void }) {
+        let index = this.ElementList.indexOf(oldElement);
+        if (index < 0 || oldElement === newElement) return;
+
+        let oldDiv = oldElement.getOuterDiv();
+        let newDiv = newElement.getOuterDiv();
+        newDiv.style.height = oldDiv.style.height;
+        newDiv.style.flexGrow = oldDiv.style.flexGrow;
+        newDiv.style.flexBasis = oldDiv.style.flexBasis;
+        newDiv.style.flex = oldDiv.style.flex;
+        oldDiv.replaceWith(newDiv);
+
+        // the splitter above an element lies inside of the element's div
+        if (index > 0) {
+            let splitter = this.splitterList[index - 1];
+            if (splitter && splitter.div.parentElement === oldDiv) newDiv.appendChild(splitter.div);
+        }
+
+        this.ElementList[index] = newElement;
+        newElement.attachToAccordion?.(this);
+    }
+
+    addTreeview(treeview: AccordionElementInterface) {
+        this.ElementList.push(treeview);
+        if (this.ElementList.length > 1) {
+            this.splitterList.push(new TreeviewSplitter(this, this.ElementList.length - 1));
         }
         let dummyElements = this._mainDiv.getElementsByClassName('jo_treeview_dummy');
         for (let i = 0; i < dummyElements.length; i++) {
