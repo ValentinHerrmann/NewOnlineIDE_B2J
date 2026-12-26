@@ -234,7 +234,7 @@ export class SynchronizationListElement {
             if (this.leftSynchroFile.repository_file_version == null) {
                 leftVersionCaption = SynchroListElementMessages.withoutVersion();
             } else {
-                leftVersionCaption = "(V " + this.leftSynchroFile.repository_file_version;
+                leftVersionCaption = "(V " + Number(this.leftSynchroFile.repository_file_version);
                 if (!(this.leftSynchroFile.identical_to_repository_version || this.leftSynchroFile?.text == this.rightSynchroFile?.text)) {
                     leftVersionCaption += `<span class="jo_synchro_withChanges"> ${SynchroListElementMessages.withChanges()}</span>`;
                 }
@@ -259,7 +259,7 @@ export class SynchronizationListElement {
         }
 
         let rightCaption = this.rightSynchroFile == null ? "---" : this.rightSynchroFile.name;
-        let rightVersionCaption = this.rightSynchroFile == null ? "" : ("(V " + this.rightSynchroFile.repository_file_version 
+        let rightVersionCaption = this.rightSynchroFile == null ? "" : ("(V " + Number(this.rightSynchroFile.repository_file_version) 
             + (this.rightSynchroFile?.pathChanged ? `, <span class="jo_synchro_otherPath">neuer Pfad</span>` : "")
             + ")");
         if (this.rightSynchroFile?.state == "deleted") {

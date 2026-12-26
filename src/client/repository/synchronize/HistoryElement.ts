@@ -24,7 +24,7 @@ export class HistoryElement {
         });
 
         let line1 = makeDiv(null, "jo_synchro_historyElementLine1");
-        line1.append(jQuery(`<div class="jo_synchro_he_version">V ${repositoryHistoryEntry.version}</div>`));
+        line1.append(makeDiv(null, "jo_synchro_he_version", "V " + repositoryHistoryEntry.version));
         line1.append(makeDiv(null, "jo_synchro_he_name", repositoryHistoryEntry.name));
         this.$historyElementDiv.append(line1);
 

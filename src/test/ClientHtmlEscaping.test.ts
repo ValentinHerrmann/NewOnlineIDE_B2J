@@ -19,10 +19,11 @@ function expectAsText(element: JQuery<HTMLElement>) {
 test('Homework of a student: names of workspace and file', () => {
     const $homeworkTabRight = jQuery('<div></div>');
     const manager = Object.assign(Object.create(HomeworkManager.prototype), { $homeworkTabRight });
-    manager.select({ modules: [{ workspace: { name: "w" + markup }, file: { name: "f" + markup } }] });
+    manager.select({ modules: [{ workspace: { name: "w" + markup }, file: { name: "f" + markup, submitted_date: "d" + markup } }] });
     expect($homeworkTabRight.find('img[src="x"]').length).toBe(0);
     expect($homeworkTabRight.find('.jo_homework-workspace').text()).toBe("w" + markup);
     expect($homeworkTabRight.find('.jo_homework-file').text()).toBe("f" + markup);
+    expect($homeworkTabRight.find('.jo_homework-date').text()).toBe("d" + markup);
 });
 
 test('History of a repository: name and comment', () => {
