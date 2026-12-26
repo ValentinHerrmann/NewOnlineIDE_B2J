@@ -1,5 +1,6 @@
 import { IllegalFormatExceptionClass } from "../../compiler/java/runtime/system/javalang/IllegalFormatExceptionClass";
 import { NullPointerExceptionClass } from "../../compiler/java/runtime/system/javalang/NullPointerExceptionClass";
+import { doubleToString, floatToString } from "../../compiler/java/runtime/system/primitiveTypes/JavaNumberToString";
 import { ArgumentClassifier, ClassifiedArgument } from "./ArgumentClassifier";
 import { FormatStringParser } from "./FormatStringParser";
 import { ENGLISH_LOCALE, FormatSpecifier, FormatterLocale } from "./FormatterTypes";
@@ -118,8 +119,8 @@ export class Formatter {
             case "char": s = arg.value; break;
             case "boolean": s = arg.value ? "true" : "false"; break;
             case "integral":
-            case "floating":
             case "number": s = "" + arg.value; break;
+            case "floating": s = arg.isFloat ? floatToString(arg.value) : doubleToString(arg.value); break;
             case "object": s = arg.text; break;
         }
         return Formatter.truncate(s, spec);

@@ -500,3 +500,23 @@ String a = l.get(0);
 Object o = l.get(1);
 String b = (String) o;
 println("[" + a.strip() + "] " + b.isBlank() + " " + "x".repeat(2) + " " + String.join(",", new String[]{"a", "b"}));
+
+/**::
+ * String.format with %s formats double and float like Java
+ */
+assertEquals("1.0", String.format("%s", 1.0), "double with integer value");
+assertEquals("0.1", String.format("%s", 0.1f), "float");
+assertEquals("1.0 2.5 -0.0", String.format("%s %s %s", 1.0f, 2.5, -0.0), "several");
+assertEquals("1.0E10", String.format("%s", 1.0e10), "exponent notation");
+assertEquals("NaN Infinity -Infinity", String.format("%s %s %s", 0.0/0.0, 1.0/0.0, -1.0/0.0), "NaN and Infinity");
+assertEquals("NaN -Infinity", String.format("%s %s", 0.0f/0.0f, -1.0f/0.0f), "float NaN and Infinity");
+assertEquals("  1.0|2.0  |0.", String.format("%5s|%-5s|%.2s", 1.0, 2.0f, 0.5), "width and precision");
+assertEquals("1.0E10", String.format("%S", 1.0e10), "upper case");
+Double d = 3.0;
+Float f = 4.0f;
+assertEquals("3.0 4.0", String.format("%s %s", d, f), "boxed values");
+Double nd = null;
+Float nf = null;
+assertEquals("null null", String.format("%s %s", nd, nf), "null");
+assertEquals("3.0", "%s".formatted(d), "formatted");
+assertEquals("1 7", String.format("%s %s", 1, 7L), "integers are unchanged");
