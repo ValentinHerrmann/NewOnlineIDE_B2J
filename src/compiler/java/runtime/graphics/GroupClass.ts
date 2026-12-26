@@ -1,3 +1,4 @@
+import type { Punkt } from '../../../../tools/MatheTools';
 import * as PIXI from 'pixi.js';
 import { CallbackFunction } from '../../../common/interpreter/StepFunction';
 import { Thread } from "../../../common/interpreter/Thread";
@@ -74,6 +75,15 @@ export class GroupClass extends ShapeClass implements BaseListType {
 
     getElements(): any[] {
         return this.shapes;
+    }
+
+    /** outlines of all elements in the group's coordinates */
+    getOutlinePoints(): Punkt[] {
+        let toGroup = new PIXI.Matrix().copyFrom(this.getWorldTransform()).invert();
+        return this.shapes.flatMap(shape => {
+            let m = toGroup.clone().append(shape.getWorldTransform());
+            return shape.getOutlinePoints().map(p => m.apply(p));
+        });
     }
 
     _mj$copy$Shape$(t: Thread, callback: CallbackParameter) {

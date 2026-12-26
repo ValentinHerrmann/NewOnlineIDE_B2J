@@ -429,6 +429,11 @@ export class TurtleClass extends FilledShapeClass {
 
     }
 
+    /** the path (hitPolygonInitial is only set up for collision detection) */
+    getOutlinePoints() {
+        return this.lineElements;
+    }
+
     setupInitialHitPolygon() {
         this.hitPolygonInitial = this.lineElements.map((le) => { return { x: le.x, y: le.y } });
     }

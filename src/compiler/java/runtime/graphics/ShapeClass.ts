@@ -1035,39 +1035,35 @@ export class ShapeClass extends ActorClass {
     }
 
     _getTopLeftX(): number {
-        if(typeof this.initialWidth == "undefined") this.setInitialWidthAndHeight();
-        
-        let initialTopLeftX = this.centerXInitial - this.initialWidth / 2;
-        let initialTopLeftY = this.centerYInitial - this.initialHeight / 2;
-        let p = new PIXI.Point(initialTopLeftX, initialTopLeftY);
-        if (this.container) this.getWorldTransform().apply(p, p);
-        return p.x;
+        return this.getTopLeftCorner().x;
     }
-    
+
     _getTopLeftY(): number {
-        if(typeof this.initialWidth == "undefined") this.setInitialWidthAndHeight();
-        let initialTopLeftX = this.centerXInitial - this.initialWidth / 2;
-        let initialTopLeftY = this.centerYInitial - this.initialHeight / 2;
-        let p = new PIXI.Point(initialTopLeftX, initialTopLeftY);
-        if (this.container) this.getWorldTransform().apply(p, p);
-        return p.y;
+        return this.getTopLeftCorner().y;
     }
 
-    setInitialWidthAndHeight() {
-        let xMin: number = Number.POSITIVE_INFINITY;
-        let xMax: number = Number.NEGATIVE_INFINITY;
-        let yMin: number = Number.POSITIVE_INFINITY;
-        let yMax: number = Number.NEGATIVE_INFINITY;
+    /** points in local coordinates whose bounding box is the bounding box of this shape */
+    getOutlinePoints(): Punkt[] {
+        return this.hitPolygonInitial;
+    }
 
-        for(let p of this.hitPolygonInitial) {
-            if(p.x < xMin) xMin = p.x;
-            if(p.x > xMax) xMax = p.x;
-            if(p.y < yMin) yMin = p.y;
-            if(p.y > yMax) yMax = p.y;
+    /**
+     * Top left corner of the local bounding box in world coordinates (so it rotates with the shape). Computed on each
+     * call as the outline changes with setRadius, setImageIndex, ... Without outline (empty group) it's the center.
+     */
+    private getTopLeftCorner(): PIXI.Point {
+        let xMin: number = Number.POSITIVE_INFINITY;
+        let yMin: number = Number.POSITIVE_INFINITY;
+
+        for (let p of this.getOutlinePoints()) {
+            if (p.x < xMin) xMin = p.x;
+            if (p.y < yMin) yMin = p.y;
         }
 
-        this.initialWidth = xMax - xMin;
-        this.initialHeight = yMax - yMin;   
+        let corner = xMin == Number.POSITIVE_INFINITY ?
+            new PIXI.Point(this.centerXInitial, this.centerYInitial) : new PIXI.Point(xMin, yMin);
+        if (this.container) this.getWorldTransform().apply(corner, corner);
+        return corner;
     }
 
     _setHitPolygon(points: number[][]) {
