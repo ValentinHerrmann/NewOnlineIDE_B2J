@@ -4,6 +4,8 @@ import { ExceptionPrinter } from '../compiler/common/interpreter/ExceptionPrinte
 import { DebuggerSymbolEntry } from '../compiler/common/debugger/DebuggerSymbolEntry';
 import { PrintManager } from '../client/main/gui/PrintManager';
 import jQuery from 'jquery';
+import { TestTreeviewEntry } from '../compiler/common/testrunner/TestTreeviewEntry';
+import { Treeview } from '../tools/components/treeview/Treeview';
 import { CompilerFile } from '../compiler/common/module/CompilerFile';
 
 const markup = '<img src=x onerror=alert(1)>';
@@ -47,4 +49,21 @@ test('Output: html and entities are shown as they are', () => {
     printManager.flush();
     expect($outputDiv.find('img').length).toBe(0);
     expect($outputDiv.text().replaceAll("\u200b", "")).toBe(markup + " &lt;&amp;");
+});
+
+test('Testrunner: names of files and tests are escaped', () => {
+    Element.prototype.scrollIntoView = () => { };
+    const container = document.createElement('div');
+    const printed: string[] = [];
+    const testrunner: any = {
+        testTreeview: new Treeview(container, { captionLine: { enabled: false }, withSelection: true, orderBy: "comparator" }),
+        printExecutingTestCaption: (html: string) => printed.push(html),
+    };
+    const test = { kind: "test", identifier: markup + "test" };
+    const group = { kind: "group", identifier: markup + ".py", children: [test] };
+    new TestTreeviewEntry(testrunner, undefined, <any>group);
+
+    expect(container.querySelector('img[src="x"]')).toBeNull();
+    expect(container.textContent).toContain(markup + ".py");
+    expect(container.textContent).toContain(markup + "test");
 });

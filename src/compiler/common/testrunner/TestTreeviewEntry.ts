@@ -1,4 +1,5 @@
 import { TreeviewNode } from "../../../tools/components/treeview/TreeviewNode";
+import { ValueRenderer } from "../debugger/ValueRenderer";
 import { TestRunnerMessages } from "../language/TestRunnerMessages";
 import { TestFailureHtml } from "./TestFailureHtml";
 import type { TestCase, TestFramework, TestNode, TestResult, TestRunListener } from "./TestFramework";
@@ -61,9 +62,9 @@ export class TestTreeviewEntry {
     private setCaption() {
         let name: string = '';
         if (this.node?.kind == "test") {
-            name = `<span class="jo_junitMethodIdentifier">${this.node.identifier}</span>`;
+            name = `<span class="jo_junitMethodIdentifier">${ValueRenderer.escapeHtml(this.node.identifier)}</span>`;
         } else if (this.node?.kind == "group") {
-            name = `<span class="jo_junitClassIdentifier">${this.node.identifier}</span>`;
+            name = `<span class="jo_junitClassIdentifier">${ValueRenderer.escapeHtml(this.node.identifier)}</span>`;
         } else {
             name = TestRunnerMessages.allTests()
         }
@@ -156,10 +157,10 @@ export class TestTreeviewEntry {
      * identifier of the test, preceded by the identifier of its group (Java: Class.method)
      */
     private getTestHtml(): string {
-        let html = `<span class="jo_junitMethodIdentifier">${this.node?.identifier}</span>`;
+        let html = `<span class="jo_junitMethodIdentifier">${ValueRenderer.escapeHtml(this.node?.identifier ?? "")}</span>`;
         let parentNode = this.parent?.node;
         if (parentNode) {
-            html = `<span class="jo_junitClassIdentifier">${parentNode.identifier}</span>.` + html;
+            html = `<span class="jo_junitClassIdentifier">${ValueRenderer.escapeHtml(parentNode.identifier)}</span>.` + html;
         }
         return html;
     }
