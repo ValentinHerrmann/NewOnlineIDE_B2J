@@ -277,7 +277,8 @@ export class SettingsGUI {
         isDisabled: boolean = false
     ) {
         let disabledString = isDisabled ? " disabled" : "";
-        let $inputElement: JQuery<HTMLInputElement> = jQuery(`<input type='text' placeholder='default: ${defaultValue}' class='jo_settingsInput' ${disabledString}>`);
+        let $inputElement: JQuery<HTMLInputElement> = jQuery(`<input type='text' class='jo_settingsInput' ${disabledString}>`);
+        $inputElement.attr('placeholder', `default: ${defaultValue}`);
         if (typeof currentValue !== 'undefined') $inputElement.val(currentValue);
         let $savingMessage = this.wrapWithSavingMessageAndAppendToParent($inputElement, $parent);
         $inputElement.on('focusout', async () => {

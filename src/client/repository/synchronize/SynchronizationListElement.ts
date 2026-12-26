@@ -383,8 +383,10 @@ export class SynchronizationListElement {
         this.$buttonLeftDiv.append($spacer1);
 
 
-        this.$leftFileDiv.append(jQuery(`<div class="jo_synchro_filename">${leftCaption}<span class="jo_synchro_fileVersion">${leftVersionCaption}</span></div>`));
-        this.$rightFileDiv.append(jQuery(`<div class="jo_synchro_filename">${rightCaption}<span class="jo_synchro_fileVersion">${rightVersionCaption}</span></div>`));
+        this.$leftFileDiv.append(jQuery('<div class="jo_synchro_filename"></div>').text(leftCaption)
+            .append(jQuery(`<span class="jo_synchro_fileVersion">${leftVersionCaption}</span>`)));
+        this.$rightFileDiv.append(jQuery('<div class="jo_synchro_filename"></div>').text(rightCaption)
+            .append(jQuery(`<span class="jo_synchro_fileVersion">${rightVersionCaption}</span>`)));
 
         if (needsMerge) {
             this.$markAsMergedButtonDiv = jQuery(`<div class="jo_synchro_button jo_synchro_markAsMergedButton">${SynchroListElementMessages.markAsMerged()}</div>`);

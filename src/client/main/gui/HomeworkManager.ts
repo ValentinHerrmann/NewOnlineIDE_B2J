@@ -181,9 +181,10 @@ export class HomeworkManager {
         this.$homeworkTabRight.append(makeDiv("", "jo_homeworkHeading", HomeworkManagerMessages.givenFiles() + ":"));
         let that = this;
         dwm.modules.forEach(moduleWithWorkspace => {
-            let $div = jQuery(`<div class="jo_homeworkEntry">${HomeworkManagerMessages.workspace()} <span class="jo_homework-workspace">
-                    ${moduleWithWorkspace.workspace.name}</span>, ${HomeworkManagerMessages.file()} <span class="jo_homework-file">
-                    ${moduleWithWorkspace.file.name}</span> (${HomeworkManagerMessages.dateFiled()}: ${moduleWithWorkspace.file.submitted_date} )</div>`);
+            let $div = jQuery(`<div class="jo_homeworkEntry">${HomeworkManagerMessages.workspace()} <span class="jo_homework-workspace"></span>, ${HomeworkManagerMessages.file()} <span class="jo_homework-file"></span> (${HomeworkManagerMessages.dateFiled()}: ${moduleWithWorkspace.file.submitted_date} )</div>`);
+            // names are chosen by students and shown to their teacher: never as html
+            $div.find('.jo_homework-workspace').text(moduleWithWorkspace.workspace.name);
+            $div.find('.jo_homework-file').text(moduleWithWorkspace.file.name);
             that.$homeworkTabRight.append($div);
             $div.on("click", () => {
                     that.main.projectExplorer.setWorkspaceActive(moduleWithWorkspace.workspace, true);

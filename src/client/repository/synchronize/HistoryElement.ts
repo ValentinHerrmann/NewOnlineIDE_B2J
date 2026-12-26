@@ -25,15 +25,15 @@ export class HistoryElement {
 
         let line1 = makeDiv(null, "jo_synchro_historyElementLine1");
         line1.append(jQuery(`<div class="jo_synchro_he_version">V ${repositoryHistoryEntry.version}</div>`));
-        line1.append(jQuery(`<div class="jo_synchro_he_name">${repositoryHistoryEntry.name}</div>`));
+        line1.append(makeDiv(null, "jo_synchro_he_name", repositoryHistoryEntry.name));
         this.$historyElementDiv.append(line1);
 
         let line2 = makeDiv(null, "jo_synchro_historyElementLine2");
-        line2.append(jQuery(`<div class="jo_synchro_he_timestamp">${repositoryHistoryEntry.timestamp}</div>`))
+        line2.append(makeDiv(null, "jo_synchro_he_timestamp", repositoryHistoryEntry.timestamp));
         this.$historyElementDiv.append(line2);
 
         let line3 = makeDiv(null, "jo_synchro_historyElementLine3");
-        line3.append(jQuery(`<div class="jo_synchro_he_comment">${repositoryHistoryEntry.comment}</div>`))
+        line3.append(makeDiv(null, "jo_synchro_he_comment", repositoryHistoryEntry.comment));
         this.$historyElementDiv.append(line3);
 
         manager.$historyScrollDiv.prepend(this.$historyElementDiv);

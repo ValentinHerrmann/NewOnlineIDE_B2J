@@ -301,7 +301,7 @@ export class Login {
             }
 
         }, (errorMessage: string) => {
-            jQuery('#login-message').html(LoginMessages.loginFailed() + errorMessage);
+            jQuery('#login-message').text(LoginMessages.loginFailed() + errorMessage);
             jQuery('#login-spinner>img').hide();
         }
         );

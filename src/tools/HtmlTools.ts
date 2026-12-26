@@ -152,11 +152,14 @@ export function openContextMenu(items: ContextMenuItem[], x: number, y: number, 
         }
 
         let iconString = mi.iconClass ? `<span class="${mi.iconClass} jo_contextmenu_icon"></span>` : '';
-        let caption: string = mi.caption;
+        let $item: JQuery<HTMLElement> = jQuery(`<div>${iconString}</div>`);
+        // captions contain names chosen by users (folders, classes, sprite libraries): never as html
         if (mi.link != null) {
-            caption = `<a href="${mi.link}" target="_blank" class="jo_menulink">${mi.caption}</a>`;
+            $item.append(jQuery('<a target="_blank" class="jo_menulink"></a>').attr('href', mi.link).text(mi.caption));
+        } else {
+            $item.append(document.createTextNode(mi.caption));
         }
-        let $item: JQuery<HTMLElement> = jQuery(`<div>${iconString}` + caption + (mi.subMenu != null ? '<span style="float: right; "> &nbsp; &nbsp; &gt;</span>' : "") + '</div>');
+        if (mi.subMenu != null) $item.append('<span style="float: right; "> &nbsp; &nbsp; &gt;</span>');
         $item.find('a').attr('style', 'color: ' + fontColorNormal + " !important");
         $item.attr('style', 'color: ' + fontColorNormal + " !important");
         if (mi.color != null) {
@@ -312,8 +315,9 @@ export type SelectItem = {
 export function setSelectItems($selectElement: JQuery<HTMLSelectElement>, items: SelectItem[], activeItemValue?: string | number) {
     $selectElement.empty();
     items.forEach(item => {
-        let selected: string = (item.value == activeItemValue) ? ' selected="selected"' : "";
-        let element = jQuery(`<option value="${item.value}"${selected}>${item.caption}</option>`);
+        // captions contain names (of users, workspaces, classes): never as html
+        let element = jQuery('<option></option>').attr('value', item.value).text(item.caption);
+        if (item.value == activeItemValue) element.attr('selected', 'selected');
         $selectElement.append(element);
         element.data('object', item.object);
     }

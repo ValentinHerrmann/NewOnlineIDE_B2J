@@ -10,6 +10,7 @@ import * as monaco from 'monaco-editor'
 import { ProjectExplorerMessages, TeacherExplorerMessages } from "./language/GUILanguage.js";
 import { Treeview } from "../../../tools/components/treeview/Treeview.js";
 import { IconButtonComponent } from "../../../tools/components/IconButtonComponent.js";
+import { ValueRenderer } from "../../../compiler/common/debugger/ValueRenderer.js";
 
 
 export class TeacherExplorer {
@@ -332,8 +333,8 @@ export class TeacherExplorer {
         let klasse = this.classData.find(c => c.id == p.klasse_id);
         if (klasse != null) {
             node.renderCaptionAsHtml = true;
-            node.caption = `<span class="joe_pruefung_name">${p.name} </span>` +
-                `<span class="joe_pruefung_klasse" style="margin: 0 4px">(${klasse.name})</span>`;
+            node.caption = `<span class="joe_pruefung_name">${ValueRenderer.escapeHtml(p.name)} </span>` +
+                `<span class="joe_pruefung_klasse" style="margin: 0 4px">(${ValueRenderer.escapeHtml(klasse.name)})</span>`;
         }
 
         node.iconClass = "img_test-state-" + p.state;
