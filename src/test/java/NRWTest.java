@@ -91,3 +91,23 @@ assertEquals("B", s.top(), "Stack.top broken");
 assertEquals("[\"B\", \"A\"]", s.toString(), "Stack.toString broken");
 
 
+
+/**::
+ * NRW Graph returns nrw.List
+ * {"libraries": ["nrw"]}
+ */
+Graph g = new Graph();
+Vertex a = new Vertex("a");
+Vertex b = new Vertex("b");
+g.addVertex(a);
+g.addVertex(b);
+
+List<Vertex> vertices = g.getVertices();
+vertices.toFirst();
+assertEquals("a", vertices.getContent().getID(), "getVertices");
+List<Edge> edges = g.getEdges();
+assertTrue(edges.isEmpty(), "getEdges");
+List<Vertex> neighbours = g.getNeighbours(a);
+assertTrue(neighbours.isEmpty(), "getNeighbours");
+List<Edge> edgesOfA = g.getEdges(a);
+assertTrue(edgesOfA.isEmpty(), "getEdges(vertex)");

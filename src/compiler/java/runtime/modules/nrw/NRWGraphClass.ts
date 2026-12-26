@@ -12,8 +12,8 @@ export class NRWGraphClass extends ObjectClass {
 
         { type: "method", signature: "Graph()", native: NRWGraphClass.prototype._constructor1, comment: NRWLang.graphConstructorComment },
 
-        { type: "method", signature: "List<nrw.Vertex> getVertices()", native: NRWGraphClass.prototype._getVertices, comment: NRWLang.graphGetVerticesComment },
-        { type: "method", signature: "List<nrw.Edge> getEdges()", native: NRWGraphClass.prototype._getEdges, comment: NRWLang.graphGetEdgesComment },
+        { type: "method", signature: "nrw.List<nrw.Vertex> getVertices()", native: NRWGraphClass.prototype._getVertices, comment: NRWLang.graphGetVerticesComment },
+        { type: "method", signature: "nrw.List<nrw.Edge> getEdges()", native: NRWGraphClass.prototype._getEdges, comment: NRWLang.graphGetEdgesComment },
         
         { type: "method", signature: "nrw.Vertex getVertex(string pID)", native: NRWGraphClass.prototype._getVertex, comment: NRWLang.graphGetVertexComment },
 
@@ -28,8 +28,8 @@ export class NRWGraphClass extends ObjectClass {
         { type: "method", signature: "boolean allVerticesMarked()", native: NRWGraphClass.prototype._allVerticesMarked, comment: NRWLang.graphAllVerticesMarkedComment },
         { type: "method", signature: "boolean allEdgesMarked()", native: NRWGraphClass.prototype._allEdgesMarked, comment: NRWLang.graphAllEdgesMarkedComment },
         
-        { type: "method", signature: "List<nrw.Vertex> getNeighbours(nrw.Vertex pVertex)", native: NRWGraphClass.prototype._getNeighbours, comment: NRWLang.graphGetNeighboursComment },
-        { type: "method", signature: "List<nrw.Edge> getEdges(nrw.Vertex pVertex)", native: NRWGraphClass.prototype._getEdgesForVertex, comment: NRWLang.graphGetEdgesForVertexComment },
+        { type: "method", signature: "nrw.List<nrw.Vertex> getNeighbours(nrw.Vertex pVertex)", native: NRWGraphClass.prototype._getNeighbours, comment: NRWLang.graphGetNeighboursComment },
+        { type: "method", signature: "nrw.List<nrw.Edge> getEdges(nrw.Vertex pVertex)", native: NRWGraphClass.prototype._getEdgesForVertex, comment: NRWLang.graphGetEdgesForVertexComment },
         
         { type: "method", signature: "nrw.Edge getEdge(nrw.Vertex pVertex, nrw.Vertex pAnotherVertex)", native: NRWGraphClass.prototype._getEdge, comment: NRWLang.graphGetEdgeComment },
         
@@ -49,6 +49,7 @@ export class NRWGraphClass extends ObjectClass {
     _constructor1(){
         this.vertices = [];
         this.edges = [];
+        return this;        // native constructors have to return the object
     }
 
     _getVertices(){
