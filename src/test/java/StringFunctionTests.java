@@ -520,3 +520,24 @@ Float nf = null;
 assertEquals("null null", String.format("%s %s", nd, nf), "null");
 assertEquals("3.0", "%s".formatted(d), "formatted");
 assertEquals("1 7", String.format("%s %s", 1, 7L), "integers are unchanged");
+
+/**::
+ * charAt throws StringIndexOutOfBoundsException
+ */
+String s = "abc";
+int caught = 0;
+try { s.charAt(3); } catch (StringIndexOutOfBoundsException e) { caught++; }
+try { s.charAt(-1); } catch (StringIndexOutOfBoundsException e) { caught++; }
+try { "abc".charAt(5); } catch (StringIndexOutOfBoundsException e) { caught++; }
+List<String> l = new ArrayList<>();
+l.add("xy");
+Object o = l.get(0);
+try { ((String) o).charAt(2); } catch (StringIndexOutOfBoundsException e) { caught++; }
+try { l.get(0).charAt(2); } catch (StringIndexOutOfBoundsException e) { caught++; }
+assertEquals(5, caught, "all charAt calls throw");
+assertEquals('b', s.charAt(1), "charAt still works");
+assertEquals('y', l.get(0).charAt(1), "charAt of String object still works");
+String copy = l.get(0);
+Function<Integer, Character> at = copy::charAt;
+assertEquals('x', at.apply(0), "method reference");
+try { at.apply(2); fail("method reference with illegal index"); } catch (StringIndexOutOfBoundsException e) { }
