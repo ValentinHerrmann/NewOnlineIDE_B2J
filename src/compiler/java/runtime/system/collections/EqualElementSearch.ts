@@ -42,18 +42,20 @@ export function lastIndexOfEqualElement(t: Thread, elements: ObjectClassOrNull[]
 
 /**
  * java's removeAll: removes every element e of elements for which e.equals(r) holds for an element r of toRemove.
- * elements is changed in place (see CHECK_CONCURRENT_MODIFICATION), then(changed) is called afterwards.
+ * elements is changed in place (see CHECK_CONCURRENT_MODIFICATION), then(changed) is called afterwards. Elements
+ * which other threads add while equals methods run are kept.
  */
 export function removeEqualElements(t: Thread, elements: ObjectClassOrNull[], toRemove: ObjectClassOrNull[], then: (changed: boolean) => void) {
-    const oldElements = elements.slice();
-    const remaining: ObjectClassOrNull[] = [];
-    asyncLoop(oldElements.length, (i, next) => {
-        lastIndexOfEqualElement(t, toRemove, oldElements[i], (index) => {
-            if (index < 0) remaining.push(oldElements[i]);
+    const elementsToCheck = elements.slice();
+    const removed: Set<ObjectClassOrNull> = new Set();
+    asyncLoop(elementsToCheck.length, (i, next) => {
+        lastIndexOfEqualElement(t, toRemove, elementsToCheck[i], (index) => {
+            if (index >= 0) removed.add(elementsToCheck[i]);
             next();
         });
     }, () => {
-        const changed = remaining.length != oldElements.length;
+        const remaining = elements.filter(element => !removed.has(element));
+        const changed = remaining.length != elements.length;
         elements.length = 0;
         for (let element of remaining) elements.push(element);
         then(changed);

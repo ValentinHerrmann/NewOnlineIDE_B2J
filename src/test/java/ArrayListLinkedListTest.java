@@ -434,3 +434,25 @@ assertFalse(hs.removeAll(List.of("b")), "HashSet of strings, nothing removed");
 assertTrue(q.removeAll(List.of(2)), "PriorityQueue");
 assertFalse(q.removeAll(List.of(2)), "PriorityQueue, nothing removed");
 assertEquals("[1] [a] [1]", "" + h + " " + hs + " " + q, "contents");
+
+/**::
+ * removeAll keeps elements which another thread adds while equals runs
+ * {"expectedOutput": "true [0, 2, 10]"}
+ */
+for (int i = 0; i < 3; i++) P.list.add(new P(i));
+boolean changed = P.list.removeAll(List.of(new P(1)));
+print(changed + " " + P.list);
+
+class P {
+    static CopyOnWriteArrayList<P> list = new CopyOnWriteArrayList<>();
+    int v;
+    P(int v) { this.v = v; }
+    public boolean equals(Object o) {
+        if (v == 0) {
+            new Thread(() -> list.add(new P(10))).start();
+            while (list.size() == 3) { }
+        }
+        return o instanceof P p && p.v == v;
+    }
+    public String toString() { return "" + v; }
+}
