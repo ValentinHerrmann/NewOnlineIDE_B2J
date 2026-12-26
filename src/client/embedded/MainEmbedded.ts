@@ -473,6 +473,9 @@ export class MainEmbedded implements MainBase {
 
     saveScripts() {
 
+        // there is no database with config hideStartPanel
+        if (!this.indexedDB) return;
+
         let files = this.currentWorkspace.getFiles();
 
         let scriptList: string[] = [];
@@ -503,6 +506,8 @@ export class MainEmbedded implements MainBase {
     }
 
     deleteScriptsInDB() {
+        if (!this.indexedDB) return;
+
         this.indexedDB.getScript(this.config.id, (scriptListJSon) => {
             if (scriptListJSon == null) {
                 return;
