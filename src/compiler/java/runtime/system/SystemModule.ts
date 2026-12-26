@@ -184,6 +184,7 @@ import { BatchedObject3dClass } from "../graphics/3d/BatchedObject3dClass.ts";
 import { ArraysClass } from "./collections/ArraysClass.ts";
 import { MqttHandlerInterface } from "../network/mqtt/MqttHandler.ts";
 import { MqttClientClass } from "../network/mqtt/MqttClientClass.ts";
+import { MqttExceptionClass } from "../network/mqtt/MqttException.ts";
 import { CloneableInterface } from "./javalang/CloneableInterface.ts";
 import { CloneNotSupportedExceptionClass } from "./javalang/CloneNotSupportedExceptionClass.ts";
 import { NoSuchElementExceptionClass } from "./javalang/NoSuchElementException.ts";
@@ -343,6 +344,7 @@ export class SystemModule extends JavaLibraryModule {
             // MQTT
             MqttHandlerInterface,
             MqttClientClass,
+            MqttExceptionClass,
 
         );
 

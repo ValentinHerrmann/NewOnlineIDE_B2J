@@ -6,9 +6,9 @@ import { ObjectClass, StringClass } from "../../system/javalang/ObjectClassStrin
 import { MqttClientLanguage } from "./MqttClientLanguage";
 import { RuntimeExceptionClass } from "../../system/javalang/RuntimeException";
 import type { MqttHandlerInterface } from "./MqttHandler";
-import { SchedulerState } from "../../../../common/interpreter/SchedulerState";
 import mqtt from "mqtt";
 import { MqttExceptionClass } from "./MqttException";
+import { topicMatches } from "./MqttTopics";
 
 export class MqttClientClass extends ObjectClass {
 
@@ -31,75 +31,78 @@ export class MqttClientClass extends ObjectClass {
 
     handlers: Map<string, (MqttClientClass | MqttHandlerInterface)[]> = new Map();
 
+    /** removes the callback which closes the connection when the program stops */
+    private removeStopListener?: () => void;
+
     _mqttClientConstructor(t: Thread, callback: CallbackFunction, serverURL: string) {
         const token = t.block();
-        t.scheduler.interpreter.showProgramPointer(undefined, "HttpRequestClass");
+        const interpreter = t.scheduler.interpreter;
+        interpreter.showProgramPointer(undefined, "HttpRequestClass");
 
-        try {
-            this.mqttClient = mqtt.connect(serverURL);
-            this.mqttClient.on("connect", () => {
-
-                this.mqttClient.on("message", (topic, message) => {
-                    let messageString = message.toString();
-
-                    let handlers: (MqttClientClass | MqttHandlerInterface)[] = [];
-
-                    let handlerPrefixes: string[] = [];
-                    let topicParts = topic.split("/");
-                    let path = "";
-                    for (let i = 0; i < topicParts.length; i++) {
-                        path += topicParts[i];
-                        if (i < topicParts.length - 1) {
-                            path += "/";
-                            handlerPrefixes.push(path + "#");
-                        } else {
-                            handlerPrefixes.push(path);
-                        }
-                    }
-
-                    for (let handlerPrefix of handlerPrefixes) {
-                        let handlers1 = this.handlers.get(handlerPrefix);
-                        if (handlers1) {
-                            handlers.push(...handlers1);
-                        }
-                    }
-
-                    let topic1 = new StringClass(topic);
-                    let message1 = new StringClass(messageString);
-
-                    if (t.scheduler.interpreter.isRunningOrPaused()) {
-                        handlers.forEach((handler) => {
-                            let thread = t.scheduler.createThread("MqttClient.onMessage");
-                            handler._mj$onMessage$void$String$String(thread, undefined, topic1, message1);
-                            thread.start();
-                        });
-
-                        let thread1 = t.scheduler.createThread("MqttClient.onMessage");
-                        this._mj$onMessage$void$String$String(thread1, undefined, topic1, message1);
-                        thread1.start();
-                    }
-
-
-                });
-
-                this.mqttClient.on("close", () => {
-                    this.mqttClient = null;
-                });
-
-
-                t.scheduler.interpreter.eventManager.once("stop", () => {
-                    this.mqttClient.end(true);
-                });
-
-                t.scheduler.interpreter.hideProgrampointerPosition("HttpRequestClass");
-                if (t.unblock(token, this) && callback) callback();
-            });
-        } catch (error) {
-            this.mqttClient = null;
-            t.scheduler.interpreter.hideProgrampointerPosition("HttpRequestClass");
-            t.throwWhenBlocked(token, new MqttExceptionClass("MQTT connection error: " + error));
+        const connectionFailed = (reason: any) => {
+            interpreter.hideProgrampointerPosition("HttpRequestClass");
+            t.throwWhenBlocked(token, new MqttExceptionClass("MQTT connection error: " + (reason?.message || reason)));
         }
 
+        let client: mqtt.MqttClient;
+        try {
+            client = mqtt.connect(serverURL, { connectTimeout: 10000 });
+        } catch (error) {
+            connectionFailed(error);
+            return;
+        }
+        this.mqttClient = client;
+
+        let connecting = true;
+
+        const stop = () => {
+            connecting = false;
+            interpreter.hideProgrampointerPosition("HttpRequestClass");
+            this._close();
+        }
+        interpreter.eventManager.once("stop", stop);
+        this.removeStopListener = () => interpreter.eventManager.off(stop);
+
+        // mqtt.js would retry forever
+        const giveUp = (reason: any) => {
+            if (!connecting) return;       // connected, closed or stopped
+            connecting = false;
+            this._close();
+            connectionFailed(reason);
+        }
+
+        // without listener an "error" event would be an uncaught javascript exception
+        client.on("error", (error) => giveUp(error));
+        client.on("close", () => giveUp("connection closed"));
+
+        client.on("message", (topic, message) => this.onMessageReceived(t, topic, message.toString()));
+
+        // also emitted after each reconnect of a dropped connection
+        client.on("connect", () => {
+            if (!connecting) return;
+            connecting = false;
+            interpreter.hideProgrampointerPosition("HttpRequestClass");
+            if (t.unblock(token, this) && callback) callback();
+        });
+    }
+
+    private onMessageReceived(t: Thread, topic: string, message: string) {
+        if (!t.scheduler.interpreter.isRunningOrPaused()) return;
+
+        const handlers: (MqttClientClass | MqttHandlerInterface)[] = [];
+        for (const [filter, handlersOfFilter] of this.handlers) {
+            if (topicMatches(filter, topic)) handlers.push(...handlersOfFilter);
+        }
+        handlers.push(this);
+
+        const topic1 = new StringClass(topic);
+        const message1 = new StringClass(message);
+
+        for (const handler of handlers) {
+            const thread = t.scheduler.createThread("MqttClient.onMessage");
+            handler._mj$onMessage$void$String$String(thread, undefined, topic1, message1);
+            thread.start();
+        }
     }
 
     _subscribe(topic: string, handler?: MqttClientClass | MqttHandlerInterface) {
@@ -133,9 +136,11 @@ export class MqttClientClass extends ObjectClass {
     }
 
     _close() {
-        if (this.mqttClient) {
-            this.mqttClient.end(true);
+        const client = this.mqttClient;
+        if (client) {
             this.mqttClient = null;
+            this.removeStopListener?.();
+            client.end(true);
         }
     }
 
