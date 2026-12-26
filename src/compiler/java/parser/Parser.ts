@@ -867,6 +867,7 @@ export class Parser extends StatementParser {
                         documentation = undefined;
                         break;
                     case TokenType.keywordStatic:
+                        this.nextToken(); // skip "static"
                         this.parseStaticInitializer(enumNode);
                         documentation = undefined;
                         break;

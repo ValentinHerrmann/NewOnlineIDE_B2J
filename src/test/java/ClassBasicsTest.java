@@ -1870,3 +1870,18 @@ class C {
    int get() { return sealed; }
 }
 System.out.println(new C().get());
+
+/**::
+ * Enum with static initializer
+ */
+assertEquals(5, E.n(), "static initializer of enum");
+assertEquals(11, E.m, "second static initializer of enum");
+
+enum E {
+    A, B;
+    static int n;
+    static int m;
+    static { n = 5; }
+    static int n() { return n; }
+    static { m = n + E.values().length * 3; }
+}
