@@ -1,5 +1,6 @@
 import { Thread } from "../../../../common/interpreter/Thread.ts";
 import { ObjectClass, ObjectClassOrNull } from "../javalang/ObjectClassStringClass.ts";
+import { asyncLoop } from "../AsyncTools.ts";
 
 /**
  * Index of the last element of elements which equals element (as in java: element.equals(e), null equals only
@@ -37,4 +38,24 @@ export function lastIndexOfEqualElement(t: Thread, elements: ObjectClassOrNull[]
         callback(-1);
     }
     next();
+}
+
+/**
+ * java's removeAll: removes every element e of elements for which e.equals(r) holds for an element r of toRemove.
+ * elements is changed in place (see CHECK_CONCURRENT_MODIFICATION), then(changed) is called afterwards.
+ */
+export function removeEqualElements(t: Thread, elements: ObjectClassOrNull[], toRemove: ObjectClassOrNull[], then: (changed: boolean) => void) {
+    const oldElements = elements.slice();
+    const remaining: ObjectClassOrNull[] = [];
+    asyncLoop(oldElements.length, (i, next) => {
+        lastIndexOfEqualElement(t, toRemove, oldElements[i], (index) => {
+            if (index < 0) remaining.push(oldElements[i]);
+            next();
+        });
+    }, () => {
+        const changed = remaining.length != oldElements.length;
+        elements.length = 0;
+        for (let element of remaining) elements.push(element);
+        then(changed);
+    });
 }

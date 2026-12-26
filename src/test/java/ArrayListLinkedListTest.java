@@ -331,3 +331,106 @@ class P {
         return o instanceof P && ((P) o).x == x;
     }
 }
+
+/**::
+ * removeAll in an expression, for all lists and deques (Integer, String and classes with equals)
+ */
+List<Integer> c = List.of(2, 3);
+
+ArrayList<Integer> a = new ArrayList<>();
+Vector<Integer> v = new Vector<>();
+Stack<Integer> st = new Stack<>();
+CopyOnWriteArrayList<Integer> cow = new CopyOnWriteArrayList<>();
+LinkedList<Integer> li = new LinkedList<>();
+ArrayDeque<Integer> ad = new ArrayDeque<>();
+for (int i : new int[]{1, 2, 3, 2}) {
+    a.add(i); v.add(i); st.push(i); cow.add(i); li.add(i); ad.add(i);
+}
+assertTrue(a.removeAll(c), "ArrayList");
+assertTrue(v.removeAll(c), "Vector");
+assertTrue(st.removeAll(c), "Stack");
+assertTrue(cow.removeAll(c), "CopyOnWriteArrayList");
+assertTrue(li.removeAll(c), "LinkedList");
+assertTrue(ad.removeAll(c), "ArrayDeque");
+assertEquals("[1] [1] [1] [1] [1] [1]", "" + a + " " + v + " " + st + " " + cow + " " + li + " " + ad, "all occurrences are removed");
+assertFalse(a.removeAll(c), "nothing left to remove: ArrayList");
+assertFalse(li.removeAll(c), "nothing left to remove: LinkedList");
+assertFalse(ad.removeAll(c), "nothing left to remove: ArrayDeque");
+
+/**::
+ * removeAll compares with equals
+ */
+ArrayList<String> a = new ArrayList<>();
+LinkedList<String> li = new LinkedList<>();
+ArrayDeque<String> ad = new ArrayDeque<>();
+for (String s : new String[]{"x", "y", "z"}) { a.add(s); li.add(s); ad.add(s); }
+ArrayList<String> c = new ArrayList<>();
+c.add("y"); c.add("z"); c.add("q");
+assertTrue(a.removeAll(c), "ArrayList");
+assertTrue(li.removeAll(c), "LinkedList");
+assertTrue(ad.removeAll(c), "ArrayDeque");
+assertEquals("[x] [x] [x]", "" + a + " " + li + " " + ad, "strings");
+
+ArrayList<P> pa = new ArrayList<>();
+Vector<P> pv = new Vector<>();
+LinkedList<P> pl = new LinkedList<>();
+ArrayDeque<P> pd = new ArrayDeque<>();
+for (int i = 1; i <= 3; i++) { pa.add(new P(i)); pv.add(new P(i)); pl.add(new P(i)); pd.add(new P(i)); }
+Set<P> pc = new HashSet<>();
+pc.add(new P(2)); pc.add(new P(3));
+assertTrue(pa.removeAll(pc), "ArrayList");
+assertTrue(pv.removeAll(pc), "Vector");
+assertTrue(pl.removeAll(pc), "LinkedList");
+boolean removed = pd.removeAll(pc);
+assertTrue(removed, "ArrayDeque");
+assertEquals("[1] [1] [1] [1]", "" + pa + " " + pv + " " + pl + " " + pd, "user classes");
+assertFalse(pd.removeAll(pc), "nothing left to remove");
+pd.removeAll(pd);
+assertTrue(pd.isEmpty(), "removeAll(this)");
+pa.removeAll(pa);
+assertTrue(pa.isEmpty(), "removeAll(this)");
+
+class P {
+    int v;
+    P(int v) { this.v = v; }
+    public boolean equals(Object o) { return o instanceof P p && p.v == v; }
+    public int hashCode() { return v; }
+    public String toString() { return "" + v; }
+}
+
+/**::
+ * containsAll compares with equals
+ */
+ArrayList<String> a = new ArrayList<>();
+LinkedList<P> l = new LinkedList<>();
+ArrayDeque<P> d = new ArrayDeque<>();
+a.add("x"); a.add("y");
+l.add(new P(1)); d.add(new P(1));
+assertTrue(a.containsAll(List.of("y", "x")), "strings");
+assertFalse(a.containsAll(List.of("y", "z")), "strings");
+assertTrue(l.containsAll(List.of(new P(1))), "LinkedList");
+assertTrue(d.containsAll(List.of(new P(1))), "ArrayDeque");
+assertFalse(d.containsAll(List.of(new P(2))), "ArrayDeque");
+
+class P {
+    int v;
+    P(int v) { this.v = v; }
+    public boolean equals(Object o) { return o instanceof P p && p.v == v; }
+}
+
+/**::
+ * removeAll of HashSet, PriorityQueue returns whether something was removed
+ */
+HashSet<Integer> h = new HashSet<>();
+HashSet<String> hs = new HashSet<>();
+PriorityQueue<Integer> q = new PriorityQueue<>();
+h.add(1); h.add(2);
+hs.add("a"); hs.add("b");
+q.add(1); q.add(2); q.add(2);
+assertTrue(h.removeAll(List.of(2, 5)), "HashSet");
+assertFalse(h.removeAll(List.of(5)), "HashSet, nothing removed");
+assertTrue(hs.removeAll(List.of("b")), "HashSet of strings");
+assertFalse(hs.removeAll(List.of("b")), "HashSet of strings, nothing removed");
+assertTrue(q.removeAll(List.of(2)), "PriorityQueue");
+assertFalse(q.removeAll(List.of(2)), "PriorityQueue, nothing removed");
+assertEquals("[1] [a] [1]", "" + h + " " + hs + " " + q, "contents");

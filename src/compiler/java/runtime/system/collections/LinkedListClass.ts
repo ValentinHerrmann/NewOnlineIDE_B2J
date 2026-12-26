@@ -1,3 +1,4 @@
+import { removeEqualElements } from "./EqualElementSearch";
 import type { JavaThread } from "../../JavaThread";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
@@ -435,32 +436,21 @@ export class LinkedListClass extends ObjectClass implements BaseListType {
             return;
         }
 
-        if (collection instanceof SystemCollection) {
-            let oldLength = this.elements.length;
-            let elementsToRemove = collection.getElements();
-            this.removeElementsIn(elementsToRemove);
-            t.s.push(this.elements.length != oldLength);
-            if (callback) callback();
-            return;
+        let remove = (elementsToRemove: any[]) => {
+            removeEqualElements(t, this.elements, elementsToRemove, (changed) => {
+                t.s.push(changed);
+                if (callback) callback();
+            });
         }
 
-        collection._mj$toArray$Object_I$(t, () => {
-            let elementsToRemove = t.s.pop();
-            let oldLength = this.elements.length;
-            if (elementsToRemove != null && Array.isArray(elementsToRemove)) {
-                this.removeElementsIn(elementsToRemove);
-                t.s.push(this.elements.length != oldLength);
-                if (callback) callback();
-            }
-        })
+        if (collection instanceof SystemCollection) {
+            remove(collection.getElements().slice());
+        } else {
+            collection._mj$toArray$Object_I$(t, () => {
+                remove((<any[]>t.s.pop()).slice());
+            })
+        }
 
-    }
-
-    /** changes the array instead of replacing it (see CHECK_CONCURRENT_MODIFICATION) */
-    private removeElementsIn(elementsToRemove: any[]) {
-        let remaining = this.elements.filter(element => elementsToRemove.indexOf(element) < 0);
-        this.elements.length = 0;
-        for (let element of remaining) this.elements.push(element);
     }
 
     getElements(): any[] {

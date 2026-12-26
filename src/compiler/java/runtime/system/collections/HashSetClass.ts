@@ -206,10 +206,11 @@ export class HashSetClass extends ObjectClass {
 
     /** removes all elements (java calling convention: they may have a user defined hashCode()) */
     private removeElements(t: Thread, elements: ObjectClassOrNull[], callback: CallbackFunction) {
+        let changed = false;
         asyncLoop(elements.length, (i, next) => {
-            this._mj$remove$boolean$E(t, () => { t.s.pop(); next(); }, elements[i]);
+            this._mj$remove$boolean$E(t, () => { if (t.s.pop()) changed = true; next(); }, elements[i]);
         }, () => {
-            t.s.push(true);
+            t.s.push(changed);
             if (callback) callback();
         });
     }

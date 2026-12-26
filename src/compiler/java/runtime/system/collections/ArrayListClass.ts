@@ -1,3 +1,4 @@
+import { removeEqualElements } from "./EqualElementSearch";
 import type { JavaThread } from "../../JavaThread";
 import { BaseListType, CHECK_CONCURRENT_MODIFICATION } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
@@ -304,28 +305,18 @@ export class ArrayListClass extends SystemCollection implements BaseListType {
             return;
         }
 
-        let oldLength = this.elements.length;
-
-        let f = (t: Thread, callback: CallbackFunction, elementsToRemove: any[]) => {
-
-            if (elementsToRemove.length > 0) {
-                this._mj$remove$boolean$E(t, () => { f(t, callback, elementsToRemove); }, elementsToRemove.pop());
-            } else {
-                t.s.push(this.elements.length != oldLength);
+        let remove = (elementsToRemove: any[]) => {
+            removeEqualElements(t, this.elements, elementsToRemove, (changed) => {
+                t.s.push(changed);
                 if (callback) callback();
-            }
-
+            });
         }
 
         if (collection instanceof SystemCollection) {
-            let elementsToRemove = collection.getElements().slice();
-            f(t, callback, elementsToRemove);
-            return;
+            remove(collection.getElements().slice());
         } else {
             collection._mj$toArray$Object_I$(t, () => {
-                let elementsToRemove = <any[]>t.s.pop();
-                f(t, callback, elementsToRemove.slice());
-                return;
+                remove((<any[]>t.s.pop()).slice());
             })
         }
 
