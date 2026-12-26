@@ -126,6 +126,11 @@ export class BitmapClass extends ShapeClass {
 
     }
 
+    /** hitPolygonInitial isn't in local coordinates, whose unit is one pixel of the bitmap */
+    getOutlinePoints() {
+        return [{ x: 0, y: 0 }, { x: this.anzahlX, y: 0 }, { x: this.anzahlX, y: this.anzahlY }, { x: 0, y: this.anzahlY }];
+    }
+
     protected initGraphics(bitmapToCopy?: BitmapClass, clone: boolean = false) {
 
         if (bitmapToCopy == null) {

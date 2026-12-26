@@ -292,6 +292,14 @@ export class SpriteClass extends ShapeClass {
         this._sendToBack();
     }
 
+    /** corners of the image (not of the hit polygon, which only roughly surrounds the visible pixels), see getWidth() */
+    getOutlinePoints() {
+        const sprite = <PIXI.Sprite | PIXI.TilingSprite | undefined>this.container;
+        if (!sprite?.texture) return super.getOutlinePoints();
+        const { width, height } = sprite instanceof PIXI.TilingSprite ? sprite : sprite.texture.orig;
+        return [{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }];
+    }
+
     _getWidth(): number {
         let sprite = <PIXI.Sprite>this.container;
         return sprite.width;

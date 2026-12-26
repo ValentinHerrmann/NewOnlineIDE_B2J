@@ -10,6 +10,8 @@ import { CircleClass } from "../compiler/java/runtime/graphics/CircleClass";
 import { RectangleClass } from "../compiler/java/runtime/graphics/RectangleClass";
 import { PolygonClass } from "../compiler/java/runtime/graphics/PolygonClass";
 import { GroupClass } from "../compiler/java/runtime/graphics/GroupClass";
+import { SpriteClass } from "../compiler/java/runtime/graphics/SpriteClass";
+import { BitmapClass } from "../compiler/java/runtime/graphics/BitmapClass";
 import { TurtleClass } from "../compiler/java/runtime/graphics/TurtleClass";
 import type { ShapeClass } from "../compiler/java/runtime/graphics/ShapeClass";
 
@@ -75,6 +77,28 @@ describe("getTopLeftX/Y", () => {
         p.hitPolygonInitial = [{ x: 0, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 9 }, { x: 9, y: 9 }];
         p.centerXInitial = 6.75; p.centerYInitial = 4.5;
         expectTopLeft(p, 0, 0);
+    });
+
+    test("sprite: corner of its image, not of the visible pixels", () => {
+        const s = setup(new SpriteClass());
+        const texture = new PIXI.Texture({ source: new PIXI.TextureSource({ width: 64, height: 32 }) });
+        s.container = new PIXI.Sprite(texture);
+        stage.addChild(s.container);
+        s.centerXInitial = 32; s.centerYInitial = 16;
+        s.hitPolygonInitial = [{ x: 10, y: 5 }, { x: 40, y: 5 }, { x: 40, y: 30 }];
+        s._move(100, 200);
+        expectTopLeft(s, 100, 200);
+        s._scale(2);
+        expectTopLeft(s, 68, 184);
+    });
+
+    test("bitmap", () => {
+        const b = setup(new BitmapClass());
+        b.anzahlX = 10; b.anzahlY = 20;
+        b.container.setFromMatrix(new PIXI.Matrix(20, 0, 0, 5, 100, 120));
+        b.container.updateLocalTransform();
+        b.hitPolygonInitial = [{ x: 100, y: 120 }, { x: 300, y: 220 }];
+        expectTopLeft(b, 100, 120);
     });
 
     test("turtle: bounding box of its path", () => {
