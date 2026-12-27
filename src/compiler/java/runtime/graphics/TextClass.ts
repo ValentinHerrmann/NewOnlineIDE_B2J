@@ -107,20 +107,20 @@ export class TextClass extends FilledShapeClass {
 
     _mj$copy$Text$(t: Thread, callback: CallbackFunction) {
         let copy = new TextClass();
-        copy._cj$_constructor_$Text$double$double$double$string(t, callback, this.x, this.y, this.fontsize, this.text, this.fontFamily);
+        copy._cj$_constructor_$Text$double$double$double$string(t, undefined, this.x, this.y, this.fontsize, this.text, this.fontFamily);
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if (callback) callback();
     }
 
     render(): void {
 
         let g: PIXI.Text = <any>this.container;
-        this.textStyle.fill = this.fillColor == null ? 0x000000 : this.fillColor;
+        this.textStyle.fill = { color: this.fillColor == null ? 0x000000 : this.fillColor, alpha: this.fillAlpha };
         this.textStyle.stroke = {
             color: this.borderColor == null ? 0x000000 : this.borderColor,
             width: this.borderColor == null ? 0 : this.borderWidth,
+            alpha: this.borderAlpha,
             join: 'round'
         }
         this.textStyle.fontSize = this.fontsize;
@@ -143,7 +143,6 @@ export class TextClass extends FilledShapeClass {
             this.world.app!.stage.addChild(g);
         } else {
             g.text = this.text;
-            g.alpha = this.fillAlpha;
             switch (this.alignment) {
                 case "left": g.anchor.x = 0; break;
                 case "center": g.anchor.x = 0.5; break;

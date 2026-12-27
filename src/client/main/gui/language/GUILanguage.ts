@@ -115,6 +115,16 @@ export class ConsoleMessages {
         'en': 'Error'
     });
 
+    static noValueReturned = () => lm({
+        'de': 'Kein Wert zurückgegeben.',
+        'en': 'No value returned.'
+    });
+
+    static moreElements = (count: number) => lm({
+        'de': `${count} weitere Elemente...`,
+        'en': `${count} more elements...`
+    });
+
 }
 
 /**
@@ -255,9 +265,37 @@ Are you sure?`
         'en': 'Server not reachable!'
     });
 
+    /** caption of the file treeview of a workspace without files */
+    static noFileYet = () => lm({
+        'de': 'Noch keine Datei',
+        'en': 'No file yet'
+    });
+
+    /** text of the (read only) editor if the workspace has no files */
     static noFile = () => lm({
-        'de': 'Keine Datei vorhanden',
-        'en': 'No file'
+        'de': `Keine Datei vorhanden.
+
+!!!!
+!  !   
+!  !   Hilf mit beim Datenschutz:
+!  !   
+!  !   Bitte achte darauf, keine 
+!!!!   personenbezogenen Daten  
+       im Programmtext einzugeben!
+!!!!
+!  !
+!!!!`,
+        'en': `No file present.
+!!!!
+!  !
+!  !   Help with data protection:
+!  !
+!  !   Please make sure not to enter any
+!!!!   personal data in the program text!
+
+!!!!
+!  !
+!!!!`
     });
 
     static duplicate = () => lm({
@@ -422,50 +460,6 @@ export class TeacherExplorerMessages {
     static noFile = () => lm({
         'de': 'Keine Datei vorhanden',
         'en': 'No file'
-    });
-
-}
-
-export class AccordionMessages {
-    static createFolderTopmostLevel = () => lm({
-        'de': 'Neuen Ordner auf oberster Ebene anlegen',
-        'en': 'Create folder at topmost level'
-    });
-
-    static cancel = () => lm({
-        'de': 'Abbrechen',
-        'en': 'Cancel'
-    });
-
-
-    static newFolder = () => lm({
-        'de': 'Neuer Ordner',
-        'en': 'New Folder'
-    });
-
-    static collapseAllFoders = () => lm({
-        'de': 'Alle Ordner zusammenfalten',
-        'en': 'Collapse all folders'
-    });
-
-    static rename = () => lm({
-        'de': 'Umbenennen',
-        'en': 'Rename'
-    });
-
-    static createNewFolderBelow = (name: string) => lm({
-        'de': "Neuen Unterordner anlegen (unterhalb '" + name + "')...",
-        'en': 'Create new folder (below ' + name + "')..."
-    });
-
-    static sureDelete = () => lm({
-        'de': 'Ich bin mir sicher: löschen!',
-        'en': "I'm sure: delete!"
-    });
-
-    static cannotDeleteNonEmptyFolder = () => lm({
-        'de': 'Dieser Ordner kann nicht gelöscht werden, da er nicht leer ist.',
-        'en': "Can't delete folder as it is not empty."
     });
 
 }
@@ -636,6 +630,26 @@ export class UserMenuMessages {
         'en': 'Setting new password was successful.'
     });
 
+    static enrolInClass = () => lm({
+        'de': 'In Klasse einschreiben',
+        'en': 'Enrol in class'
+    });
+
+    static enterEnrolmentKey = () => lm({
+        'de': 'Bitte geben Sie den Einschreibeschlüssel ein:',
+        'en': 'Please enter the enrolment key:'
+    });
+
+    static enrolInClassSuccess = (className: string) => lm({
+        'de': 'Du bist jetzt der Klasse ' + className + ' zugeordnet.',
+        'en': 'You are now enrolled in class ' + className + '.'
+    });
+
+    static enrolInClassError = (message: string) => lm({
+        'de': 'Fehler beim Zuordnen zur Klasse: ' + message,
+        'en': 'Error enrolling in class: ' + message
+    });
+
 
 }
 
@@ -665,14 +679,29 @@ export class ViewModeControllerMessages {
 }
 
 export class WorkspaceSettingsDialogMessages {
-    static workspaceSettings = (workspaceName: string) => lm({
-        'de': 'Einstellungen zum Workspace ' + workspaceName,
-        'en': 'Settings for workspace ' + workspaceName
+    static workspaceSettingsHeading = () => lm({
+        'de': 'Workspace-Einstellungen',
+        'en': 'Workspace settings'
+    });
+
+    static workspaceSettingsDescription = (workspaceName: string) => lm({
+        'de': 'Sprache und sprachspezifische Optionen für „' + workspaceName + '“',
+        'en': 'Language and language-specific options for “' + workspaceName + '”'
+    });
+
+    static programmingLanguage = () => lm({
+        'de': 'Programmiersprache',
+        'en': 'Programming language'
     });
 
     static usedLibraries = () => lm({
-        'de': 'A. Verwendete Bibliotheken',
-        'en': 'A. Used libraries'
+        'de': 'Verwendete Bibliotheken',
+        'en': 'Used libraries'
+    });
+
+    static librariesMovedHint = () => lm({
+        'de': 'Die Bibliotheken eines Workspaces (Systembibliotheken und Benutzerbibliotheken) wählen Sie im Projekt-Explorer: Schalter "Bibliotheken" über der Dateiliste, dann Zahnrad-Symbol.',
+        'en': 'You choose the libraries of a workspace (system libraries and user libraries) in the project explorer: toggle "Libraries" above the file list, then the gear icon.'
     });
 
     static cancel = () => lm({

@@ -7,6 +7,7 @@ import { NonPrimitiveType } from "../../types/NonPrimitiveType";
 import { StringClass } from '../system/javalang/ObjectClassStringClass';
 import { FilledShapeClass } from './FilledShapeClass';
 import { JRC } from '../../language/JavaRuntimeLibraryComments';
+import { getScaleX, getScaleY } from './PixiHelper';
 
 export class RoundedRectangleClass extends FilledShapeClass {
     static __javaDeclarations: LibraryDeclarations = [
@@ -89,10 +90,9 @@ export class RoundedRectangleClass extends FilledShapeClass {
 
     _mj$copy$RoundedRectangle$(t: Thread, callback: CallbackFunction){
         let copy = new RoundedRectangleClass();
-        copy._cj$_constructor_$RoundedRectangle$double$double$double$double$double(t, callback, this.left, this.top, this.width, this.height, this.radius);
+        copy._cj$_constructor_$RoundedRectangle$double$double$double$double$double(t, undefined, this.left, this.top, this.width, this.height, this.radius);
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if(callback) callback();
     }
 
@@ -112,8 +112,7 @@ export class RoundedRectangleClass extends FilledShapeClass {
         g.roundRect(this.left, this.top, this.width, this.height, this.radius);
 
         if (this.fillColor != null) {
-            g.fill(this.fillColor);
-            g.alpha = this.fillAlpha;
+            g.fill({ color: this.fillColor, alpha: this.fillAlpha });
         }
 
         if (this.borderColor != null) {
@@ -139,14 +138,14 @@ export class RoundedRectangleClass extends FilledShapeClass {
     }
 
     _setWidth(width: number){
-        this.width = width / this.container.scale.x;
+        this.width = width / getScaleX(this.container);
         this.centerXInitial = this.left + this.width / 2;
 
         this.render();
     }
 
     _setHeight(height: number){
-        this.height = height / this.container.scale.y;
+        this.height = height / getScaleY(this.container);
         this.centerYInitial = this.top + this.height / 2;
 
         this.render();

@@ -1,3 +1,6 @@
+import type { IThrowable } from "../../compiler/common/interpreter/ThrowableType";
+import type { RuntimeExceptionClass } from "../../compiler/java/runtime/system/javalang/RuntimeException";
+import type { TestProgress } from "../../compiler/common/testrunner/TestProgress";
 import { GUIFile } from "../workspace/File";
 import { MainEmbedded } from "./MainEmbedded";
 
@@ -6,10 +9,23 @@ type FileDeletedCallback  = (fileName: string) => void;
 type FileCreatedCallback  = (fileName: string) => void;
 type FileSelectedCallback = (fileName: string) => void;
 
+export type ExitStatus = {
+    exitCode: number;
+    output: string;
+    exception?: IThrowable;
+    testProgress?: TestProgress;   
+}
+
+export type OnRunExitListener = (exitStatus: ExitStatus) => void;
+
 interface IDEFileAccess {
     getName(): string;
     getText(): string;
     setText(text: string): void;
+}
+
+interface IDEStatusAccess {
+    registerOnRunExitListener(listener: OnRunExitListener): void;
 }
 
 interface SingleIDEAccess {
@@ -18,12 +34,15 @@ interface SingleIDEAccess {
     onFileDeleted(callback: FileDeletedCallback): void;
     onFileCreated(callback: FileCreatedCallback): void;
     onFileSelected(callback: FileSelectedCallback): void;
+    registerOnRunExitListener(listener: OnRunExitListener): void;
 }
 
 interface OnlineIDEAccess {
     getIDE(id: string): SingleIDEAccess | undefined;
 }
 
+
+/** Implementation classes */
 
 export class IDEFileAccessImpl implements IDEFileAccess {
     constructor(private file: GUIFile){
@@ -50,11 +69,14 @@ export class SingleIDEAccessImpl implements SingleIDEAccess {
     private fileCreatedCallbacks:  FileCreatedCallback[]  = [];
     private fileSelectedCallbacks: FileSelectedCallback[] = [];
 
-    constructor(private ide: MainEmbedded){
+    constructor(private ide: MainEmbedded, private enableFileAccess: boolean, private enableRunExitStatusAccess: boolean){
 
     }
 
     getFiles(): IDEFileAccess[] {
+        if(!this.enableFileAccess){
+            throw new Error("File access is not enabled for this IDE");
+        }
         return this.ide.getCurrentWorkspace().getFiles().map(file => new IDEFileAccessImpl(file));        
     }
 
@@ -90,6 +112,13 @@ export class SingleIDEAccessImpl implements SingleIDEAccess {
         this.fileSelectedCallbacks.forEach(cb => cb(fileName));
     }
 
+    registerOnRunExitListener(listener: OnRunExitListener): void {
+        if(!this.enableRunExitStatusAccess){
+            throw new Error("Run exit status access is not enabled for this IDE");
+        }
+        this.ide.registerOnRunExitListener(listener);
+    }
+
 }
 
 export class OnlineIDEAccessImpl implements OnlineIDEAccess {
@@ -97,7 +126,8 @@ export class OnlineIDEAccessImpl implements OnlineIDEAccess {
     private static ideMap: Map<string, SingleIDEAccessImpl> = new Map();
 
     public static registerIDE(ide: MainEmbedded){
-        OnlineIDEAccessImpl.ideMap.set(ide.config.id!,  new SingleIDEAccessImpl(ide));
+        OnlineIDEAccessImpl.ideMap.set(ide.config.id!,  
+            new SingleIDEAccessImpl(ide, ide.config.enableFileAccess ?? false, ide.config.enableRunExitStatusAccess ?? false));
     }
 
     public static notifyFileRenamed(ide: MainEmbedded, previousName: string, newName: string): void {

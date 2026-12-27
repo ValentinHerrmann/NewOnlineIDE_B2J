@@ -17,6 +17,20 @@
         color: #fff;
     }
 
+    .joe_guiButton.joe_guiButton_icon {
+        border: none;
+        padding: 0;
+        width: 16px;
+        height: 16px;
+        background-repeat: no-repeat;
+        background-position: center;
+        opacity: 0.8;
+    }
+
+    .joe_guiButton.joe_guiButton_icon:hover {
+        opacity: 1;
+    }
+
     .joe_guiButton:not(.active){
         filter:opacity(0.5) grayscale();
     }
@@ -36,6 +50,19 @@
     .joe_toggleButton:not(.checked){
         background-color: #404040;
         color: #b0b0b0;
+    }
+
+    /* light theme: inactive buttons are light grey, so that they don't look selected */
+    &.jo_theme-light .joe_toggleButton:not(.checked) {
+        background-color: #e8e8e8;
+        color: #505050;
+        border-color: #b8b8b8;
+    }
+
+    &.jo_theme-light .joe_toggleButton:not(.checked):hover {
+        background-color: #dcdcdc;
+        border-color: #808080;
+        color: #000;
     }
 
     .joe_toggleButton:hover{

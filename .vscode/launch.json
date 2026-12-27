@@ -9,14 +9,13 @@
             "request": "launch",
             "type": "msedge",
             "url": "http://localhost:3000",
-          
             "webRoot": "${workspaceFolder}"
         },
         {
             "name": "Debug Embedded Edge",
             "request": "launch",
             "type": "msedge",
-            "url": "http://localhost:3000/embedded.html",
+            "url": "http://localhost:3000/embedded_java.html",
             "webRoot": "${workspaceFolder}"
         },
         {
@@ -24,6 +23,13 @@
             "request": "launch",
             "type": "msedge",
             "url": "http://localhost:3000/registerUser.html",
+            "webRoot": "${workspaceFolder}"
+        },
+        {
+            "type": "firefox",
+            "request": "launch",
+            "name": "Debug IDE Firefox",
+            "url": "http://localhost:3000",
             "webRoot": "${workspaceFolder}"
         },
         {
@@ -37,7 +43,14 @@
             "type": "chrome",
             "request": "launch",
             "name": "Debug Embedded Chrome",
-            "url": "http://localhost:3000/embedded.html",
+            "url": "http://localhost:3000/embedded_java.html",
+            "webRoot": "${workspaceFolder}"
+        },
+        {
+            "type": "chrome",
+            "request": "launch",
+            "name": "Debug Emb. Python",
+            "url": "http://localhost:3000/embedded_python.html",
             "webRoot": "${workspaceFolder}"
         },
         {
@@ -52,7 +65,20 @@
             "program": "${workspaceFolder}/src/development/spritesheetgenerator.js",
             "request": "launch",
             "type": "node"
-        }
-
+        },
+        {
+            "name": "Debug Embedded Edge Ass",
+            "request": "launch",
+            "type": "msedge",
+            "url": "http://localhost:3000/embedded_assembly.html",
+            "webRoot": "${workspaceFolder}"
+        },
+        {
+            "type": "chrome",
+            "request": "launch",
+            "name": "Debug Embedded Chrome Ass",
+            "url": "http://localhost:3000/embedded_assembly.html",
+            "webRoot": "${workspaceFolder}"
+        },
     ]
 }

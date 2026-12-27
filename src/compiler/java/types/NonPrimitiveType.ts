@@ -10,12 +10,14 @@ import { StaticNonPrimitiveType } from "./StaticNonPrimitiveType.ts";
 import { Visibility } from "./Visibility.ts";
 import { BaseObjectType } from "../../common/BaseType.ts";
 import { JavaAnnotation } from "./JavaAnnotation.ts";
-import type * as monaco from 'monaco-editor'
 import type { ClassClass } from "../runtime/system/ClassClass.ts";
 import { JRC } from "../language/JavaRuntimeLibraryComments.ts";
-import { GenericVariantOfJavaClass, JavaClass } from "./JavaClass.ts";
+import type { JavaClass } from "./JavaClass.ts";
+import { TypeFactory } from "./generics/TypeFactory.ts";
+import { TypeRelations } from "./generics/TypeRelations.ts";
 import { JavaCompilerStringConstants } from "../JavaCompilerStringConstants.ts";
 import { JavaAnnotations } from "./JavaAnnotations.ts";
+import { stripLibraryKeyPrefix, SystemClassKeys } from "./RuntimeNames.ts";
 
 /**
  * A NonPrimitiveType
@@ -25,11 +27,20 @@ import { JavaAnnotations } from "./JavaAnnotations.ts";
  */
 export abstract class NonPrimitiveType extends JavaType implements BaseObjectType {
 
-    abstract isGenericVariant(): boolean;
-    abstract isGenericTypeParameter(): boolean;
+    /**
+     * Is a cast to otherType possible, e.g. (Integer)number? See TypeRelations.isCastable. Conversions of primitive
+     * types are in BinopCastCodeGenerator.conversion.
+     */
+    canExplicitlyCastTo(otherType: JavaType): boolean {
+        return TypeRelations.isCastable(this, otherType);
+    }
 
-    abstract canExplicitlyCastTo(otherType: JavaType): boolean;  // you can cast long to int or Number to Integer EXPLICITLY, e.g. int c = (int)10L
-    abstract canImplicitlyCastTo(otherType: JavaType): boolean; // int gets casted to long implicitly; Integer gets casted to Number implicitly e.g. in: Number n = new Integer(10);
+    /**
+     * Is this a subtype of otherType, e.g. Integer of Number? See TypeRelations.isSubtype.
+     */
+    canImplicitlyCastTo(otherType: JavaType): boolean {
+        return TypeRelations.isSubtype(this, otherType);
+    }
 
     abstract getFields(): JavaField[];
     abstract getOwnMethods(): JavaMethod[];
@@ -50,9 +61,6 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
     }
 
     abstract getField(identifier: string, uptoVisibility: Visibility, forceStatic?: boolean): JavaField | undefined;
-
-    abstract getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string,
-        rangeToReplace: monaco.IRange, methodContext: JavaMethod | undefined, onlyStatic?: boolean): monaco.languages.CompletionItem[];
 
     visibility: Visibility = TokenType.keywordPublic;
     isStatic: boolean = false; // static inner classes behave differently from non-static inner classes
@@ -89,9 +97,26 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
 
     staticInitializer?: Program;
 
+    diInstanceName?: string;
+    diInitializer?: Program;
+
     staticConstructorsDependOn: Map<NonPrimitiveType, boolean> = new Map();
 
-    public pathAndIdentifier: string;
+    /**
+     * Runtime key (see RuntimeNames.ts): if B is inner Class of A which resides in package p, then this is "p.A.B".
+     * Types of user libraries have a prefix per library version, e.g. "#lib12.p.A.B".
+     */
+    public pathAndIdentifierAsDotSeparatedString: string;
+
+    public pathAndIdentifierAsArray: string[]; // If B is inner Class of A which resides in package p, then this is ["p", "A", "B"]
+
+    /**
+     * Qualified name as in Java (without the prefix of user library types), e.g. "java.util.ArrayList", "p.A.B"
+     */
+    public javaName: string;
+
+    /** declared with modifier public (the compiler treats a missing visibility modifier as public as well) */
+    public hasPublicModifier: boolean = false;
 
     public staticType: StaticNonPrimitiveType;
 
@@ -100,10 +125,21 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
     constructor(identifier: string, identifierRange: IRange, pathAndIdentifier: string, module: JavaBaseModule) {
         super(identifier, identifierRange, module);
         this.isPrimitive = false;
-        this.pathAndIdentifier = pathAndIdentifier || identifier;
-        this.extendsImplements[this.pathAndIdentifier] = true;
-        this.extendsImplements["Object"] = true;
+        this.pathAndIdentifierAsDotSeparatedString = pathAndIdentifier || identifier;
+        this.pathAndIdentifierAsArray = this.pathAndIdentifierAsDotSeparatedString.split(".");
+        this.javaName = stripLibraryKeyPrefix(this.pathAndIdentifierAsDotSeparatedString);
+        this.extendsImplements[this.pathAndIdentifierAsDotSeparatedString] = true;
+        this.extendsImplements[SystemClassKeys.Object] = true;
         this.staticType = new StaticNonPrimitiveType(this);
+    }
+
+    /**
+     * Name as returned by Class.getName() in Java: nested types are separated by $, e.g. "p.A$B"
+     */
+    getBinaryName(): string {
+        let outer = this.outerType;
+        if (outer && outer.kind != "static" && outer !== this) return (<NonPrimitiveType>outer).getBinaryName() + "$" + this.identifier;
+        return this.javaName;
     }
 
 
@@ -117,7 +153,7 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
     }
 
     registerChildType(childType: NonPrimitiveType) {
-        childType.extendsImplements[this.pathAndIdentifier] = true;
+        childType.extendsImplements[this.pathAndIdentifierAsDotSeparatedString] = true;
     }
 
     getDefaultValue() {
@@ -178,7 +214,7 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
         if (this.visibility == TokenType.keywordPublic || !classContext) return true;
         if (this.outerType == classContext || this.innerTypes.includes(classContext)) return true;
         if (this.visibility == TokenType.keywordProtected) {
-            if (this.outerType && classContext.extendsImplements[(<NonPrimitiveType>this.outerType).pathAndIdentifier]) {
+            if (this.outerType && classContext.extendsImplements[(<NonPrimitiveType>this.outerType).pathAndIdentifierAsDotSeparatedString]) {
                 return true;
             }
         }
@@ -204,22 +240,20 @@ export abstract class NonPrimitiveType extends JavaType implements BaseObjectTyp
     createClassField(classType: NonPrimitiveType): JavaField {
         const cf = new JavaField("class", EmptyRange.instance, this.module, this, TokenType.keywordPublic);
         cf._isStatic = true;
-        cf.template = "§1.type.getClassObject()";    
+        cf.template = "§1.type.getClassObject()";
         cf.classEnum = <any>this;
         cf.documentation = JRC.classFieldComment;
         cf.hiddenWhenDebugging = true;
-        let typeMap = new Map();
-        typeMap.set(classType.genericTypeParameters[0], this);
-        cf.type = new GenericVariantOfJavaClass(<JavaClass>classType, typeMap);
+        cf.type = TypeFactory.parameterize(<JavaClass>classType, [this]);
         return cf;
     }
 
-    getArraySnippetEnding(dimension: number): string {
-        let snippetEnding: string = ""; 
-        for (let i = 0; i < dimension; i++) {
-            snippetEnding += "[$" + i + "]";
-        }
-        return snippetEnding;
+    getChildTypeByIdentifier(identifier: string): JavaType | undefined {
+        return this.innerTypes.find(t => t.identifier == identifier);
+    }
+
+    getPath(): string[] {
+        return this.pathAndIdentifierAsArray;
     }
 
 } 

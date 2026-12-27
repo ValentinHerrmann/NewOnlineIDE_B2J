@@ -1,12 +1,11 @@
 import jQuery from 'jquery';
 import { Main } from "./Main.js";
-import * as PIXI from 'pixi.js';
 
-import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
-import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker'
-import cssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker'
-import htmlWorker from 'monaco-editor/esm/vs/language/html/html.worker?worker'
-import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
+import editorWorker from 'monaco-editor/editor/editor.worker?worker'
+import jsonWorker from 'monaco-editor/languages/features/json/json.worker?worker'
+import cssWorker from 'monaco-editor/languages/features/css/css.worker?worker'
+import htmlWorker from 'monaco-editor/languages/features/html/html.worker?worker'
+import tsWorker from 'monaco-editor/languages/features/typescript/ts.worker?worker'
 
 import "/assets/fonts/fonts.css";
 import "/assets/css/diagram.css";
@@ -24,9 +23,7 @@ import "/assets/css/synchronize-repo.css";
 import "/assets/css/updatecreate-repo.css";
 import "/assets/css/spritemanager.css";
 
-import spritesheetjson from '/assets/graphics/spritesheet.json.txt';
-import spritesheetpng from '/assets/graphics/spritesheet.png';
-import { PixiSpritesheetData } from "../spritemanager/PixiSpritesheetData.js";
+import { loadSystemSpritesheet } from "../spritemanager/SystemSpritesheet.js";
 
 import * as monaco from 'monaco-editor'
 
@@ -39,25 +36,6 @@ declare global {
 declare var BUILD_DATE: string;
 declare var APP_VERSION: string;
 
-
-function loadSpritesheet() {
-    fetch(`${spritesheetjson}`)
-        .then((response) => response.json())
-        .then((spritesheetData: PixiSpritesheetData) => {
-            PIXI.Assets.load(`${spritesheetpng}`).then((texture: PIXI.Texture) => {
-                let source: PIXI.ImageSource = texture.source;
-                source.minFilter = "nearest";
-                source.magFilter = "nearest";
-
-                spritesheetData.meta.size.w = texture.width;
-                spritesheetData.meta.size.h = texture.height;
-                let spritesheet = new PIXI.Spritesheet(texture, spritesheetData);
-                spritesheet.parse().then(() => {
-                    PIXI.Assets.cache.set('spritesheet', spritesheet);
-                });
-            })
-        });
-}
 
 function initMonacoEditor(): void {
     // see https://github.com/microsoft/monaco-editor/blob/main/docs/integrate-esm.md#using-vite
@@ -100,7 +78,7 @@ window.onload = () => {
     setTimeout(() => {
         let vidisDiv = jQuery('vidis-login')[0];
         if(!vidisDiv) return;
-        jQuery(jQuery('vidis-login')[0].shadowRoot).find('.entry-button-label').text('Amelden mit VIDIS (Test)')
+        jQuery(jQuery('vidis-login')[0].shadowRoot).find('.entry-button-label').text('Anmelden mit VIDIS (Test)')
     }, 500);
 
 
@@ -108,7 +86,7 @@ window.onload = () => {
 
     // p5.disableFriendlyErrors = true
 
-    loadSpritesheet();
+    loadSystemSpritesheet();
     
     initMonacoEditor()
     

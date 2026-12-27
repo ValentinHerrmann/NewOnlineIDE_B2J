@@ -1,23 +1,22 @@
 import { Program } from "../../../common/interpreter/Program.ts";
-import { Helpers } from "../../../common/interpreter/StepFunction.ts";
-import { CodeSnippet, StringCodeSnippet } from "../../codegenerator/CodeSnippet.ts";
-import { CodeSnippetContainer, NextStepMark } from "../../codegenerator/CodeSnippetKinds.ts";
-import { ExceptionTree } from "../../codegenerator/ExceptionTree.ts";
+import { CALL_STEP, Code, link, STEP } from "../../codegenerator/Code.ts";
+import { Expr, toStack, toStatement } from "../../codegenerator/Expr.ts";
+import { Helpers } from "../../codegenerator/Helpers.ts";
+import { InnerClassCodeGenerator } from "../../codegenerator/InnerClassCodeGenerator.ts";
 import { JavaSymbolTable } from "../../codegenerator/JavaSymbolTable.ts";
-import { SnippetLinker } from "../../codegenerator/SnippetLinker.ts";
-import { StatementCodeGenerator } from "../../codegenerator/StatementCodeGenerator.ts";
 import { JavaCompiledModule } from "../../module/JavaCompiledModule.ts";
 import { JavaTypeStore } from "../../module/JavaTypeStore.ts";
 import { TokenType } from "../../TokenType.ts";
 import { JavaType } from "../../types/JavaType.ts";
-import { ASTAnonymousClassNode, ASTLambdaFunctionDeclarationNode, ASTStatementNode } from "../AST.ts";
 
+/**
+ * Compiles the statements of the console into a program. Lambda functions and method references are compiled like in
+ * programs (anonymous classes are reported by JavaReplParser): their classes aren't types of a module.
+ */
+export class JavaReplCodeGenerator extends InnerClassCodeGenerator {
 
-export class JavaReplCodeGenerator extends StatementCodeGenerator {
-
-    constructor(module: JavaCompiledModule, libraryTypestore: JavaTypeStore, compiledTypesTypestore: JavaTypeStore,
-        exceptionTree: ExceptionTree) {
-        super(module, libraryTypestore, compiledTypesTypestore, exceptionTree, undefined);
+    constructor(module: JavaCompiledModule, libraryTypestore: JavaTypeStore, compiledTypesTypestore: JavaTypeStore) {
+        super(module, libraryTypestore, compiledTypesTypestore, undefined);
         
         this.isRepl = true;
 
@@ -33,6 +32,7 @@ export class JavaReplCodeGenerator extends StatementCodeGenerator {
             this.currentSymbolTable = new JavaSymbolTable(this.module, this.module.ast!.range, true, baseSymbolTable);
             this.module.symbolTables.push(this.currentSymbolTable);
             this.codeGenerationMode = "repl";
+            this.replStackframeInPausedProgram = this.currentSymbolTable.getStackFrame();
         }
         this.symbolTableStack.push(this.currentSymbolTable)
 
@@ -40,57 +40,38 @@ export class JavaReplCodeGenerator extends StatementCodeGenerator {
 
         let program = new Program(this.module, this.currentSymbolTable, "Repl.method")
 
-        let snippets: CodeSnippet[] = [];
-        snippets.push(new StringCodeSnippet(`${Helpers.startReplProgram}();\n`))
+        let code: Code = [`${Helpers.startReplProgram}();\n`];
 
-        let snippet: CodeSnippet | undefined;
-        let statement: ASTStatementNode;
         let statements = this.module.ast!.mainProgramNode.statements;
+        let lastIndex = statements.length - 1;
+        let lastStatement = statements[lastIndex];
+        if (lastStatement && lastStatement.kind == TokenType.block && lastStatement.isEmpty) lastIndex--;
 
-        for(let i = 0; i < statements.length; i++){
-            statement = statements[i];
-            if(statement.kind == TokenType.block && statement.isEmpty && i == statements.length - 1) break;
-            snippet = this.compileStatementOrTerm(statement);
-            if (snippet) snippets.push(snippet);
+        // value of last statement (if it is a term) is left on the stack
+        let typeOfLastTerm: JavaType | undefined;
+        let keepValueOnStack = (term: Expr): Code => {
+            typeOfLastTerm = term.type;
+            return term.type && term.type != this.voidType ? toStack(term).pre : toStatement(term);
         }
 
-        if (snippet && snippet.type) {
-            if (snippet.type != this.voidType) {
+        for (let i = 0; i <= lastIndex; i++) {
+            code.push(...this.compileStatementOrTerm(statements[i], i == lastIndex ? keepValueOnStack : toStatement) ?? []);
+        }
 
-
-                let snippetWithValueOnStack = snippet instanceof CodeSnippetContainer ? snippet : new CodeSnippetContainer(snippet, snippet.range, snippet.type);
-                snippetWithValueOnStack.ensureFinalValueIsOnStack();
-                snippets.pop();
-                snippets.push(snippetWithValueOnStack);
-
-                if(withToStringCall){
-                    let lastSnippet:CodeSnippet = new StringCodeSnippet(`${Helpers.toString}(__t, undefined, ${Helpers.threadStack}[${Helpers.threadStack}.length - 1]);\n`);
-                    lastSnippet = new CodeSnippetContainer([lastSnippet, new NextStepMark()]);    
-                    snippets.push(lastSnippet);
-                }
-
-                this.module.returnType = snippet.type;
-
+        if (typeOfLastTerm && typeOfLastTerm != this.voidType) {
+            if (withToStringCall) {
+                code.push(`${Helpers.toString}(undefined, ${Helpers.threadStack}[${Helpers.threadStack}.length - 1]);\n`, CALL_STEP);
             }
+            this.module.returnType = typeOfLastTerm;
         }
 
-        snippets.push(new NextStepMark());
-        snippets.push(new StringCodeSnippet(`${Helpers.returnFromReplProgram}();\n`))
+        code.push(STEP, `${Helpers.returnFromReplProgram}();\n`);
 
-        new SnippetLinker().link(snippets, program);
+        link(code, program, "Repl.method");
 
         // program.logAllSteps();
 
         return program;
-    }
-
-
-    compileAnonymousInnerClass(node: ASTAnonymousClassNode): CodeSnippet | undefined {
-        throw new Error("Method not implemented.");
-    }
-
-    compileLambdaFunction(node: ASTLambdaFunctionDeclarationNode, expectedType: JavaType | undefined): CodeSnippet | undefined {
-        throw new Error("Method not implemented.");
     }
 
 }

@@ -2,6 +2,7 @@
     --junit-methodidentifier-color: #dcdcaa;
     --junit-classidentifier-color: #3dc9b0;
     --junit-workspaceidentifier-color: #b23dc9;
+    --junit-details-color: #a0a0a0;
     --junit-expected-color: #2fed4f;
     --junit-actual-color: #e06d4d;
 
@@ -17,7 +18,8 @@
     /* JUnitTestrunner divs */
     .jo_junitTestrunnerMain {
         display: flex;
-        flex-direction: row;  /* y-direction */
+        flex-direction: row;
+        /* y-direction */
         width: 100%;
         height: 100%;
     }
@@ -31,6 +33,10 @@
         font-weight: 400;
         color: var(--defaultPrintColor);
         letter-spacing: 0px;
+    }
+
+    .jo_junitTestrunnerLeft>.jo_treeview_outer {
+        height: 100%;
     }
 
     .jo_junitTestrunnerRight {
@@ -71,12 +77,21 @@
         color: var(--junit-actual-color);
     }
 
+    .jo_junitDetails {
+        color: var(--junit-details-color);
+    }
+
     .jo_junitExpected {
         color: var(--junit-expected-color);
     }
 
     .jo_junitActual {
         color: var(--junit-actual-color);
+    }
+
+    /* messages may have several lines (e.g. pytest's explanation of a failed assert) */
+    .jo_junitDetails, .jo_junitExpected, .jo_junitActual {
+        white-space: pre-wrap;
     }
 
     .jo_junitCaption {

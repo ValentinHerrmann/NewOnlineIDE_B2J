@@ -3,7 +3,7 @@ import { escapeHtml } from "./StringTools.js";
 
 export function makeEditable(elementWithText: JQuery<HTMLElement> | HTMLElement,
     elementToReplace: JQuery<HTMLElement> | HTMLElement | undefined,
-    renameDoneCallback: (newContent: string) => void, selectionRange?: { start: number, end: number }) {
+    renameDoneCallback: (newContentHtmlEscaped: string, newContent: string) => void, selectionRange?: { start: number, end: number }) {
 
     if (elementWithText instanceof HTMLElement) {
         elementWithText = jQuery(elementWithText);
@@ -48,7 +48,8 @@ export function makeEditable(elementWithText: JQuery<HTMLElement> | HTMLElement,
     $input[0].addEventListener("touchstart", (event) => {
         event.stopPropagation();
         $input[0].focus();
-    })
+    }, { passive: true });
+    
     $input.on("click", (e) => {
         e.stopPropagation();
         $input[0].focus();
@@ -73,19 +74,21 @@ export function makeEditable(elementWithText: JQuery<HTMLElement> | HTMLElement,
             $input.off("focusout.me");
             $input.remove();
             etr!.show();
-            let newValue = escapeHtml(<string>$input.val());
-            renameDoneCallback(newValue);
+            let newValue = <string>$input.val();
+            let newValueHtmlEscaped = escapeHtml(newValue);
+            renameDoneCallback(newValueHtmlEscaped, newValue);
             return;
         }
     });
-
+    
     $input.on("focusout.me", (_ev) => {
         $input.off("keydown.me");
         $input.off("focusout.me");
         $input.remove();
         etr!.show();
-        let newValue = escapeHtml(<string>$input.val());
-        renameDoneCallback(newValue);
+            let newValue = <string>$input.val();
+            let newValueHtmlEscaped = escapeHtml(newValue);
+            renameDoneCallback(newValueHtmlEscaped, newValue);
         return;
     });
 
@@ -100,6 +103,29 @@ export type ContextMenuItem = {
     iconClass?: string
 };
 
+/**
+ * Root element (css class joeCssFence) of the IDE instance the user interacted with last.
+ * A page may contain several embedded IDEs with different themes, see ThemeManager.
+ */
+let cssFenceOfLastInteraction: HTMLElement | undefined;
+
+if (typeof document !== "undefined") {
+    const rememberCssFence = (event: Event) => {
+        if (!(event.target instanceof Element)) return;
+        let cssFence = event.target.closest('.joeCssFence');
+        if (cssFence instanceof HTMLElement) cssFenceOfLastInteraction = cssFence;
+    }
+    // capture phase, as some components stop propagation
+    document.addEventListener("pointerdown", rememberCssFence, true);
+    document.addEventListener("mousedown", rememberCssFence, true);
+    document.addEventListener("focusin", rememberCssFence, true);
+}
+
+function getCssFenceOfLastInteraction(): HTMLElement | undefined {
+    if (cssFenceOfLastInteraction?.isConnected) return cssFenceOfLastInteraction;
+    return jQuery('.joeCssFence')[0];
+}
+
 export function openContextMenu(items: ContextMenuItem[], x: number, y: number, isSubMenu: boolean = false): JQuery<HTMLElement> {
 
     let mousePointer = window.PointerEvent ? "pointer" : "mouse";
@@ -107,11 +133,14 @@ export function openContextMenu(items: ContextMenuItem[], x: number, y: number, 
     if (!isSubMenu) jQuery('.jo_contextmenu').remove();
 
     let $contextMenu = jQuery('<div class="jo_contextmenu"></div>');
-    let rootElement = <HTMLDivElement>jQuery('.joeCssFence')[0];
-    let backgroundColor = rootElement.style.getPropertyValue('--contextmenu-background');
+
+    // the context menu is appended to body, so it doesn't inherit the theme's css variables from the IDE's root element:
+    let rootElement = getCssFenceOfLastInteraction();
+    let rootStyle = rootElement ? getComputedStyle(rootElement) : undefined;
+    let backgroundColor = rootStyle?.getPropertyValue('--contextmenu-background').trim() ?? "";
     $contextMenu.css('background-color', backgroundColor);
 
-    let fontColorNormal = rootElement.style.getPropertyValue('--fontColorNormal');
+    let fontColorNormal = rootStyle?.getPropertyValue('--fontColorNormal').trim() ?? "";
 
     let $openSubMenu: JQuery<HTMLElement> | undefined = undefined;
     let parentMenuItem: ContextMenuItem | undefined = undefined;
@@ -123,11 +152,14 @@ export function openContextMenu(items: ContextMenuItem[], x: number, y: number, 
         }
 
         let iconString = mi.iconClass ? `<span class="${mi.iconClass} jo_contextmenu_icon"></span>` : '';
-        let caption: string = mi.caption;
+        let $item: JQuery<HTMLElement> = jQuery(`<div>${iconString}</div>`);
+        // captions contain names chosen by users (folders, classes, sprite libraries): never as html
         if (mi.link != null) {
-            caption = `<a href="${mi.link}" target="_blank" class="jo_menulink">${mi.caption}</a>`;
+            $item.append(jQuery('<a target="_blank" class="jo_menulink"></a>').attr('href', mi.link).text(mi.caption));
+        } else {
+            $item.append(document.createTextNode(mi.caption));
         }
-        let $item: JQuery<HTMLElement> = jQuery(`<div>${iconString}` + caption + (mi.subMenu != null ? '<span style="float: right; "> &nbsp; &nbsp; &gt;</span>' : "") + '</div>');
+        if (mi.subMenu != null) $item.append('<span style="float: right; "> &nbsp; &nbsp; &gt;</span>');
         $item.find('a').attr('style', 'color: ' + fontColorNormal + " !important");
         $item.attr('style', 'color: ' + fontColorNormal + " !important");
         if (mi.color != null) {
@@ -283,8 +315,9 @@ export type SelectItem = {
 export function setSelectItems($selectElement: JQuery<HTMLSelectElement>, items: SelectItem[], activeItemValue?: string | number) {
     $selectElement.empty();
     items.forEach(item => {
-        let selected: string = (item.value == activeItemValue) ? ' selected="selected"' : "";
-        let element = jQuery(`<option value="${item.value}"${selected}>${item.caption}</option>`);
+        // captions contain names (of users, workspaces, classes): never as html
+        let element = jQuery('<option></option>').attr('value', item.value).text(item.caption);
+        if (item.value == activeItemValue) element.attr('selected', 'selected');
         $selectElement.append(element);
         element.data('object', item.object);
     }

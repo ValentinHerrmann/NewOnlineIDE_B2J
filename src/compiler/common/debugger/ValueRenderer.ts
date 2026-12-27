@@ -7,18 +7,26 @@ type ArrayOutputData = {
 
 export class ValueRenderer {
 
-    static quickArrayOutput(a: any[], maxLength: number, oldArray?: any[], pulseClass?: string): string {
+    static escapeHtml(text: string): string {
+        return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    }
+
+    /**
+     * @param asHtml true: the result is used as html, so the values are escaped and values which differ
+     * from oldArray get css class pulseClass. false: the result is plain text.
+     */
+    static quickArrayOutput(a: any[], maxLength: number, oldArray?: any[], pulseClass?: string, asHtml: boolean = false): string {
 
         let data: ArrayOutputData = {
             text: ""
         }
 
-        this.quickArrayOutputHelper(a, data, maxLength, oldArray, pulseClass);
+        this.quickArrayOutputHelper(a, data, maxLength, asHtml, oldArray, pulseClass);
 
         return data.text;
     }
 
-    private static quickArrayOutputHelper(a: any[], data: ArrayOutputData, maxLength: number,
+    private static quickArrayOutputHelper(a: any[], data: ArrayOutputData, maxLength: number, asHtml: boolean,
         oldArray?: any[], pulseClass?: string) {
         let index: number = 0;
         data.text += "[";
@@ -26,16 +34,13 @@ export class ValueRenderer {
             let element = a[index];
             let oldElement = oldArray && oldArray[index]? oldArray[index] : undefined;
             if (Array.isArray(element)) {
-                ValueRenderer.quickArrayOutputHelper(element, data, maxLength);
+                ValueRenderer.quickArrayOutputHelper(element, data, maxLength, asHtml);
             } else {
                 let text = ValueRenderer.renderValue(element, maxLength - data.text.length - 3);
-                if(oldElement){
-                    let oldText = ValueRenderer.renderValue(oldElement, maxLength - data.text.length - 3);
-                    let textChanged = text != oldText;
-                    text = text.replaceAll("<", "&lt;")
-                    text = text.replaceAll(">", "&gt;")
-
-                    if(textChanged){
+                if (asHtml) {
+                    let textChanged = oldElement && text != ValueRenderer.renderValue(oldElement, maxLength - data.text.length - 3);
+                    text = ValueRenderer.escapeHtml(text);
+                    if (textChanged) {
                         text = `<span class="${pulseClass}">${text}</span>`;
                     }
                 }
@@ -77,7 +82,13 @@ export class ValueRenderer {
     private static renderObject(value: RuntimeObject | null, maxLength: number): string {
         if(value == null) return "null";
 
+        // records: Point[x=1, y=2] (see RecordClass._debugOutput)
+        if (typeof value["recordComponentInfos"] == "function") return value["_debugOutput"](maxLength);
+
         if(value["value"]) return ValueRenderer.renderValue(value["value"], maxLength);
+
+        // wrapper objects (Boolean, Integer, String, ...) with falsy value (false, 0, "")
+        if((<any>value.constructor)?.isPrimitiveTypeWrapper && value["value"] !== undefined) return ValueRenderer.renderValue(value["value"], maxLength);
 
         let s: string = "{ ";
             let type = value.getType();

@@ -1,29 +1,28 @@
 import jQuery from 'jquery';
 import { BreakpointManager } from '../../compiler/common/BreakpointManager.js';
 import { Compiler } from '../../compiler/common/Compiler.js';
-import { Debugger } from '../../compiler/common/debugger/Debugger.js';
+// evaluated early (as before the debugger views were created by DebuggerFactory): the java types have an import cycle
+import '../../compiler/java/debugger/JavaDebugger.js';
 import { Executable } from '../../compiler/common/Executable.js';
 import { ActionManager } from '../../compiler/common/interpreter/ActionManager.js';
 import { GraphicsManager } from '../../compiler/common/interpreter/GraphicsManager.js';
 import { Interpreter } from '../../compiler/common/interpreter/Interpreter.js';
 import { KeyboardManager } from '../../compiler/common/interpreter/KeyboardManager.js';
-import { Language } from '../../compiler/common/Language.js';
+import { ProgrammingLanguage } from '../../compiler/common/programminglanguage/ProgrammingLanguage.js';
 import { EditorOpenerProvider } from '../../compiler/common/monacoproviders/EditorOpenerProvider.js';
 import { ErrorMarker } from '../../compiler/common/monacoproviders/ErrorMarker.js';
 import { ProgramPointerManager } from '../../compiler/common/monacoproviders/ProgramPointerManager.js';
 import { IRange, Range } from '../../compiler/common/range/Range.js';
-import { JavaLanguage } from '../../compiler/java/JavaLanguage.js';
-import { JavaRepl } from '../../compiler/java/parser/repl/JavaRepl.js';
-import { DatabaseNewLongPollingListener } from '../../tools/database/DatabaseNewLongPollingListener.js';
-import { checkIfMousePresent, findGetParameter, getCookieValue } from "../../tools/HtmlTools.js";
-import { ClassData, UserData, WorkspaceData, Workspaces } from "../communication/Data.js";
+import { checkIfMousePresent, findGetParameter } from "../../tools/HtmlTools.js";
+import { ClassData, UserData, WorkspaceData, Workspaces, type GuiState } from "../communication/Data.js";
 import { NetworkManager } from "../communication/NetworkManager.js";
 import { PushClientManager } from '../communication/pushclient/PushClientManager.js';
 import { SynchronizationManager } from "../repository/synchronize/RepositorySynchronizationManager.js";
 import { RepositoryCheckoutManager } from "../repository/update/RepositoryCheckoutManager.js";
 import { RepositoryCreateManager } from "../repository/update/RepositoryCreateManager.js";
 import { RepositorySettingsManager } from "../repository/update/RepositorySettingsManager.js";
-import { SpriteManager } from "../spritemanager/SpriteManager.js";
+import { RepositoryManager } from "../repository/RepositoryManager.js";
+import { SpriteManager } from "../spritemanager/gui/SpriteManager.js";
 import { GUIFile } from '../workspace/File.js';
 import { InconsistencyFixer } from "../workspace/InconsistencyFixer.js";
 import { Workspace } from "../workspace/Workspace.js";
@@ -47,13 +46,20 @@ import { MainBase } from "./MainBase.js";
 import { PruefungManagerForStudents } from './pruefung/PruefungManagerForStudents.js';
 import { CompilerFile } from '../../compiler/common/module/CompilerFile.js';
 import { Disassembler } from '../../compiler/common/disassembler/Disassembler.js';
+import { TestRunner } from '../../compiler/common/testrunner/TestRunner.js';
 import { ExceptionMarker } from '../../compiler/common/interpreter/ExceptionMarker.js';
-import { JUnitTestrunner } from '../../compiler/common/testrunner/JUnitTestrunner.js';
 import { IPosition } from '../../compiler/common/range/Position.js';
 import * as monaco from 'monaco-editor'
 import { LanguageManager } from '../../tools/language/LanguageManager.js';
 import { Settings } from '../settings/Settings.js';
 import { TabletConsoleLog } from '../../tools/TabletConsoleLog.js';
+import { ProgrammingLanguageManager } from '../../compiler/common/programminglanguage/ProgrammingLanguageManager.js';
+import { Repl } from '../../compiler/common/repl/Repl.js';
+import { Debugger } from '../../compiler/common/debugger/Debugger.js';
+import { createDebugger } from './gui/DebuggerFactory.js';
+import type { DebuggerTabs } from '../../compiler/common/debugger/visual/DebuggerTabs.js';
+import { ClientUserLibraryManager } from "../userlibraries/ClientUserLibraryManager.js";
+import { WorkspaceExporter } from "../workspace/WorkspaceImporterExporter.js";
 
 
 export class Main implements MainBase {
@@ -66,6 +72,7 @@ export class Main implements MainBase {
     editor: Editor;
     currentWorkspace: Workspace;
     projectExplorer: ProjectExplorer;
+    userLibraryManager: ClientUserLibraryManager;
     teacherExplorer: TeacherExplorer;
     networkManager: NetworkManager;
     actionManager: ActionManager;
@@ -75,6 +82,7 @@ export class Main implements MainBase {
     repositoryCreateManager: RepositoryCreateManager;
     repositoryUpdateManager: RepositorySettingsManager;
     repositoryCheckoutManager: RepositoryCheckoutManager;
+    repositoryManager: RepositoryManager;
 
     pruefungManagerForStudents: PruefungManagerForStudents;
 
@@ -85,8 +93,11 @@ export class Main implements MainBase {
     login: Login;
 
     debugger: Debugger;
+    /** tabs "Symbolic" and "Visualized" around the debugger view (java and python) */
+    debuggerTabs?: DebuggerTabs;
 
     disassembler: Disassembler;
+    testRunner: TestRunner;
 
     bottomDiv: BottomDiv;
 
@@ -104,19 +115,27 @@ export class Main implements MainBase {
 
     languagemanager: LanguageManager;
 
-    language: Language;
+    language: ProgrammingLanguage;
     interpreter: Interpreter;
 
     settings: Settings;
-    jUnitTestrunner: JUnitTestrunner;
+    debuggerDiv: HTMLDivElement;
+
+    guiState: GuiState;
+
+    isProduction: boolean = false;
 
     showFile(file?: CompilerFile): void {
-        if (!file) return;
+        if (!file || !(file instanceof GUIFile)) return;
         this.projectExplorer.setFileActive(<GUIFile>file);
     }
 
     getDisassembler(): Disassembler | undefined {
         return this.disassembler;
+    }
+
+    getTestRunner(): TestRunner | undefined {
+        return this.testRunner;
     }
 
     addWorkspace(ws: Workspace): void {
@@ -127,7 +146,7 @@ export class Main implements MainBase {
         return this.interpreter;
     }
 
-    getLanguage(): Language {
+    getCurrentProgrammingLanguage(): ProgrammingLanguage {
         return this.language;
     }
 
@@ -135,7 +154,7 @@ export class Main implements MainBase {
         return this.language.getCompiler(this);
     }
 
-    getRepl(): JavaRepl {
+    getRepl(): Repl {
         return this.language?.getRepl(this);
     }
 
@@ -159,6 +178,10 @@ export class Main implements MainBase {
 
     getBottomDiv(): BottomDiv {
         return this.bottomDiv;
+    }
+
+    getThemeManager(): ThemeManager {
+        return this.themeManager;
     }
 
     getActionManager(): ActionManager {
@@ -200,6 +223,8 @@ export class Main implements MainBase {
         this.actionManager.init();
 
         this.mainMenu = new MainMenu(this);
+        this.userLibraryManager = new ClientUserLibraryManager(this);
+        WorkspaceExporter.userLibraryManager = this.userLibraryManager;
         this.projectExplorer = new ProjectExplorer(this, jQuery('#leftpanel>.jo_projectexplorer'));
         this.projectExplorer.initGUI();
 
@@ -207,7 +232,7 @@ export class Main implements MainBase {
 
         this.networkManager = new NetworkManager(this, this.bottomDiv.$updateTimer);
 
-        this.rightDiv = new RightDiv(this, document.body, true);
+        this.rightDiv = new RightDiv(this, document.body, true, true);
         this.rightDiv.initGUI();
 
         //@ts-ignore
@@ -229,12 +254,11 @@ export class Main implements MainBase {
 
         jQuery(window).trigger('resize');
 
-        this.themeManager = new ThemeManager(<HTMLDivElement>jQuery('.joeCssFence')[0]);
+        this.themeManager = new ThemeManager(jQuery('.joeCssFence')[0]);
         this.themeManager.switchTheme("dark");
 
         let breakpointManager = new BreakpointManager(this);
-        this.debugger = new Debugger(<HTMLDivElement>jQuery('#leftpanel>.jo_debugger')[0], this);
-        this.debugger.hide();
+        this.debuggerDiv = <HTMLDivElement>jQuery('#leftpanel>.jo_debugger')[0];
         let inputManager = new InputManager(jQuery('#rightdiv-inner .jo_run'), this);
         let printManager = new PrintManager(jQuery('#rightdiv-inner .jo_run'), this);
         let fileManager = new FileManager(this);
@@ -243,27 +267,19 @@ export class Main implements MainBase {
         let programPointerManager = new ProgramPointerManager(this);
         let exceptionMarker = new ExceptionMarker(this);
 
-        this.interpreter = new Interpreter(
-            printManager, this.actionManager,
-            graphicsManager, keyboardManager,
-            breakpointManager, this.debugger,
-            programPointerManager, inputManager,
-            fileManager, exceptionMarker, this);
+        this.interpreter = new Interpreter({
+            printManager, graphicsManager, keyboardManager, breakpointManager, programPointerManager, inputManager,
+            fileManager, exceptionMarker, actionManager: this.actionManager, main: this
+        });
 
         let errorMarker = new ErrorMarker();
 
         /**
          * Compiler and Repl are fields of language!
         */
-        this.language = JavaLanguage.registerMain(this, errorMarker);
+        ProgrammingLanguageManager.getInstance().registerMain(this, errorMarker);
 
-        this.jUnitTestrunner = new JUnitTestrunner(this, this.bottomDiv.jUnitTab.bodyDiv);
-
-        this.getCompiler().eventManager.on('compilationFinishedWithNewExecutable', this.onCompilationFinished, this);
-        this.getCompiler().eventManager.on('compilationFinished', () => {
-            this.getInterpreter()?.onFileSelected();
-        }, this);
-        // this.getCompiler().triggerCompile();
+        this.testRunner = new TestRunner(this, this.bottomDiv.jUnitTab.bodyDiv);
 
         this.disassembler = new Disassembler(this.bottomDiv.disassemblerTab.bodyDiv, this);
 
@@ -284,6 +300,8 @@ export class Main implements MainBase {
             this.repositoryUpdateManager.initGUI();
             this.repositoryCheckoutManager = new RepositoryCheckoutManager(this);
             this.repositoryCheckoutManager.initGUI();
+            this.repositoryManager = new RepositoryManager(this, this.repositoryUpdateManager, this.repositoryCheckoutManager);
+            this.repositoryManager.initGUI();
 
         }
 
@@ -294,23 +312,39 @@ export class Main implements MainBase {
 
             let sliders = new Sliders(this);
             sliders.initSliders();
+            this.viewModeController.registerSliders(sliders);
+
+            //            this.viewModeController = new ViewModeController(jQuery("#view-mode"), sliders, this);
 
         }, 200);
 
-        jQuery(window).on('unload', async function () {
+        // pagehide is more reliable than unload (mobile, bfcache); unload stays as fallback. Both are guarded to run only once.
+        let leavingPageHandled = false;
+        let handleLeavingPage = () => {
+            if (leavingPageHandled) return;
 
             if (navigator.sendBeacon && that.user != null) {
-                await that.networkManager.sendUpdatesAsync(false, true);
+                leavingPageHandled = true;
+                // Not awaited on purpose: the beacon is queued synchronously, anything after an await might not run anymore.
+                that.networkManager.sendUpdatesAsync(false, true);
                 that.interpreter.eventManager.fire("resetRuntime");
 
-                DatabaseNewLongPollingListener.close();
                 PushClientManager.getInstance().close();
             }
+        };
 
+        window.addEventListener('pagehide', handleLeavingPage);
+        jQuery(window).on('unload', handleLeavingPage);
+
+        // The session has been ended by the beacon, so a page restored from the bfcache needs a fresh login.
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) location.reload();
         });
 
 
-        TabletConsoleLog.registerProvider((message) => { printManager.print(message, false, '#5050ff')});
+        TabletConsoleLog.registerProvider((message) => { printManager.print(message, false, 0x5050ff) });
+
+        this.switchProgrammingLanguage(this.getCurrentWorkspace()?.settings.language || "Java");
 
 
     }
@@ -323,18 +357,27 @@ export class Main implements MainBase {
         this.teacherExplorer.initGUI();
     }
 
-    onCompilationFinished(executable: Executable | undefined): void {
+    onCompilationFinishedWithNewExecutable(executable: Executable | undefined): void {
 
-        // this is the only time-critical task:
-        this.interpreter.setExecutable(executable);
+        if(this.settings.getValue("editor.stopRunningProgramOnWhenEditingSourcecode") == "yes" ||
+            this.interpreter.isRunningOrPaused() == false){
+            // this is the only time-critical task:
+            this.interpreter.setExecutable(executable);
+        }
 
         // this can wait => give the main thread time to do its chores:
-        setTimeout(() => {            
-            let errors = this.bottomDiv?.errorManager?.showErrors(this.currentWorkspace);
-            this.projectExplorer.renderErrorCount(this.currentWorkspace, errors);
-            this.drawClassDiagrams(!this.rightDiv.isClassDiagramActive());    
+        setTimeout(() => {
+            this.refreshErrorDisplay();
+            this.drawClassDiagrams(!this.rightDiv.isClassDiagramActive());
+        this.rightDiv?.outlineTab?.scheduleUpdate();
         }, 20);
 
+    }
+
+    refreshErrorDisplay(): void {
+        if (!this.currentWorkspace) return;
+        let errors = this.bottomDiv?.errorManager?.showErrors(this.currentWorkspace);
+        this.projectExplorer.renderErrorCount(this.currentWorkspace, errors);
     }
 
 
@@ -390,7 +433,7 @@ export class Main implements MainBase {
 
         }
 
-        if (!this.user.gui_state.helperHistory.folderButtonDone && this.projectExplorer.workspaceTreeview.size(true) > 5) {
+        if (!this.guiState.helperHistory?.folderButtonDone && this.projectExplorer.workspaceTreeview.size(true) > 5) {
 
             Helper.showHelper("folderButton", this, jQuery(this.projectExplorer.workspaceTreeview.addFolderButton.parent));
 
@@ -425,7 +468,9 @@ export class Main implements MainBase {
         if (positionOrRange["startLineNumber"]) positionOrRange = Range.getStartPosition(<IRange>positionOrRange);
         if (setCursor) this.getMainEditor().setPosition(<IPosition>positionOrRange)
         this.getMainEditor().revealPositionInCenterIfOutsideViewport(<IPosition>positionOrRange);
-        this.getMainEditor().focus();
+        // only if the user wants to go to this position (link clicked). The program pointer is shown many times
+        // per second at low speed and must not take the keyboard focus away from the output area.
+        if (setCursor) this.getMainEditor().focus();
     }
 
     markFilesAsStartable(files: GUIFile[], active: boolean) {
@@ -433,18 +478,59 @@ export class Main implements MainBase {
     }
 
     onStartFileClicked(file: GUIFile) {
-        this.interpreter.start(file);
+        this.interpreter.startWhenCompiled(file);
     }
 
     hideDebugger(): void {
         this.debugger.hide();
+        this.debuggerTabs?.hide();
+        // the debugger view lies inside the tabs, so it doesn't hide this div (it covers the project explorer)
+        this.debuggerDiv.style.display = "none";
         this.projectExplorer.show();
     }
 
     showDebugger(): void {
+        this.debuggerDiv.style.display = "";
+        this.debuggerTabs?.show();
         this.debugger.show();
         this.projectExplorer.hide();
     }
 
+    switchProgrammingLanguage(languageName: string) {
+        let language = ProgrammingLanguageManager.getInstance().getLanguageByName(languageName);
+        if (language == this.language) return;
+        this.language?.getCompiler(this)?.eventManager.off(this.onCompilationFinishedWithNewExecutable);
+        this.language?.getCompiler(this)?.eventManager.off(this.onCompilationFinished);
+        this.language?.disable(this);
+        this.language = language;
+        this.language.enable(this);
+        this.bottomDiv?.console?.adaptToRepl(this.getRepl());
+        this.rightDiv?.adaptClassDiagramToLanguage(this.language);
+
+        this.getCompiler()?.eventManager?.on('compilationFinishedWithNewExecutable', this.onCompilationFinishedWithNewExecutable, this);
+        this.getCompiler()?.eventManager?.on('compilationFinished', this.onCompilationFinished, this);
+
+        
+        this.debugger?.remove();
+        this.debuggerTabs?.remove();
+        this.debuggerDiv.innerHTML = "";
+        // java and python: tabs "Symbolic" and "Visualized" (visual debugger)
+        let created = createDebugger(this, this.debuggerDiv, !this.isEmbedded(), this.language);
+        this.debugger = created.debugger;
+        this.debuggerTabs = created.tabs;
+
+        this.debugger.hide();
+        this.debuggerDiv.style.display = "none";
+
+    }
+
+    onCompilationFinished() {
+        this.getInterpreter()?.onFileSelected();
+    }
+
+    async setHorizontalSliderPosition(fraction: number): Promise<void> {
+        let sliders = await this.viewModeController.getSliders();
+        sliders.setSliderRightPosition(fraction);
+    }
 }
 

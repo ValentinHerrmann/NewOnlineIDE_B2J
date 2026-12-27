@@ -1,5 +1,4 @@
 import jQuery from 'jquery';
-import { DatabaseNewLongPollingListener } from '../../../tools/database/DatabaseNewLongPollingListener.js';
 import { downloadFile } from "../../../tools/HtmlTools.js";
 import { dateToString } from "../../../tools/StringTools.js";
 import { ajaxAsync } from '../../communication/AjaxHelper.js';
@@ -16,7 +15,7 @@ import { GUIFile } from '../../workspace/File.js';
 import { WorkspaceExporter } from '../../workspace/WorkspaceImporterExporter.js';
 import { SchedulerState } from "../../../compiler/common/interpreter/SchedulerState.js";
 import { GuiMessages } from './language/GuiMessages.js';
-import { AccordionMessages, ProjectExplorerMessages } from './language/GUILanguage.js';
+import { ProjectExplorerMessages } from './language/GUILanguage.js';
 import { TreeviewAccordion } from '../../../tools/components/treeview/TreeviewAccordion.js';
 import { DragKind, Treeview, TreeviewContextMenuItem } from '../../../tools/components/treeview/Treeview.js';
 import { IconButtonComponent } from '../../../tools/components/IconButtonComponent.js';
@@ -26,6 +25,16 @@ import * as monaco from 'monaco-editor'
 import '/assets/css/icons.css';
 import '/assets/css/projectexplorer.css';
 import { RepositoryExporter } from '../../workspace/RepositoryImporterExporter.js';
+import { ProgrammingLanguageManager } from '../../../compiler/common/programminglanguage/ProgrammingLanguageManager.js';
+import { ProgrammingLanguage } from '../../../compiler/common/programminglanguage/ProgrammingLanguage.js';
+import { ProgrammingLanguageData } from '../../../compiler/common/programminglanguage/ProgrammingLanguageData.js';
+import { ByArchitecture } from '../../../compiler/assembly/byassembly/ByArchitecture.js';
+import { AccordionMessages } from '../../../tools/components/treeview/AccordionMessages.js';
+import { LibraryTreeview } from "../../userlibraries/gui/LibraryTreeview.js";
+import { PublishLibraryDialog } from "../../userlibraries/gui/PublishLibraryDialog.js";
+import { UserLibraryMessages } from "../../userlibraries/language/UserLibraryMessages.js";
+import { UserLibrary } from "../../userlibraries/UserLibrary.js";
+import { GUIToggleButton } from "../../../tools/components/GUIToggleButton.js";
 
 
 export class ProjectExplorer {
@@ -35,6 +44,12 @@ export class ProjectExplorer {
     workspaceTreeview: Treeview<Workspace, number>;
 
     synchronizedButton: IconButtonComponent;
+
+    /** shown instead of the file treeview when toggle "Bibliotheken" is checked */
+    libraryTreeview: LibraryTreeview;
+    #showingLibraries: boolean = false;
+    #viewToggles: { files: GUIToggleButton, libraries: GUIToggleButton }[] = [];
+    #libraryFileBanner?: HTMLDivElement;
 
     constructor(private main: Main, private $projectexplorerDiv: JQuery<HTMLElement>) {
 
@@ -47,6 +62,8 @@ export class ProjectExplorer {
         this.initFilelistPanel();
 
         this.initWorkspacelistPanel();
+
+        this.libraryTreeview = new LibraryTreeview(this.main, this.#createViewToggle());
 
         if (!this.main.user.is_teacher) {
             this.accordion.onResize(true);
@@ -62,7 +79,9 @@ export class ProjectExplorer {
 
         this.fileTreeview = new Treeview(this.accordion, {
             captionLine: {
-                enabled: true
+                enabled: true,
+                // toggle files/libraries instead of the workspace's name
+                element: this.#createViewToggle()
             },
             withSelection: true,
             selectMultiple: true,
@@ -71,9 +90,10 @@ export class ProjectExplorer {
             isDragAndDropSource: true,
             buttonAddElements: true,
             buttonAddFolders: true,
+            buttonFilter: true,
             withDeleteButtons: true,
             confirmDelete: true,
-            defaultIconClass: "img_file-dark-java",
+            defaultIconClass: "img_file-java",
             buttonAddElementsCaption: ProjectExplorerMessages.newFile(),
             comparator: (a, b) => {
                 return a.name > b.name ? 1 : a.name < b.name ? -1 : 0;
@@ -112,7 +132,7 @@ export class ProjectExplorer {
                 file.parent_folder_id = parentNode.externalObject.id;
             }
 
-            if (!node.isFolder) node.iconClass = FileTypeManager.filenameToFileType(name).iconclass;
+            if (!node.isFolder) FileTypeManager.applyToNode(node, name, this.main.getCurrentProgrammingLanguage());
 
             this.main.getCurrentWorkspace().addFile(file);
 
@@ -139,9 +159,10 @@ export class ProjectExplorer {
             file.name = newName;
             file.setSaved(false);
             if (!file.isFolder) {
-                let fileType = file.isFolder ? undefined : FileTypeManager.filenameToFileType(newName);
-                node.iconClass = fileType.iconclass;
+                let fileType = file.isFolder ? undefined : FileTypeManager.filenameToFileType(newName, this.main.getCurrentProgrammingLanguage());
+                FileTypeManager.applyToNode(node, newName, this.main.getCurrentProgrammingLanguage());
                 monaco.editor.setModelLanguage(file.getMonacoModel(), fileType.language);
+                this.main.editor?.updateInactiveFileNotice();
             }
 
             if (this.main.user.is_testuser) return { correctedName: newName, success: true };
@@ -175,7 +196,7 @@ export class ProjectExplorer {
                 if (node.hasFocus) {
                     let files = this.main.getCurrentWorkspace().getFiles();
                     if (files.length == 0) {
-                        this.fileTreeview.setCaption(ProjectExplorerMessages.noFile());
+                        this.fileTreeview.setCaption(ProjectExplorerMessages.noFileYet());
                         this.setFileActive(null);
                     } else {
                         this.setFileActive(files[0]);
@@ -205,8 +226,9 @@ export class ProjectExplorer {
                         let success = await this.main.networkManager.sendCreateFile(newFile, workspace, this.main.workspacesOwnerId);
 
                         if (success) {
-                            let newNode = this.fileTreeview.addNode(false, newFile.name, FileTypeManager.filenameToFileType(newFile.name).iconclass,
+                            let newNode = this.fileTreeview.addNode(false, newFile.name, undefined,
                                 newFile, treeviewNode.parentKey);
+                            FileTypeManager.applyToNode(newNode, newFile.name, this.main.getCurrentProgrammingLanguage());
                             this.setFileActive(newFile);
                             newNode.renameNode();
                         }
@@ -256,7 +278,13 @@ export class ProjectExplorer {
 
         this.fileTreeview.nodeClickedCallback =
             (file: GUIFile) => {
-                if (!file.isFolder) this.setFileActive(file);
+                if (!file.isFolder) {
+                    this.setFileActive(file, false);
+                    this.main.getBottomDiv()?.errorManager?.moveCurrentFileToTop();
+                    if (this.main.currentWorkspace.settings?.language == ProgrammingLanguageData.ByAssembly.name) {
+                        this.main.getCompiler().forceRecompilation();
+                    }
+                }
             }
 
 
@@ -286,14 +314,14 @@ export class ProjectExplorer {
             }
 
         this.fileTreeview.orderChangedCallback = async (nodesWithNewOrder) => {
-            // we don't await response to increase gui repsonsiveness
+            // we don't await response to increase gui responsiveness
             // damage due to failed request would be low
             this.main.networkManager.sendUpdateFileOrder(nodesWithNewOrder.map(node => node.externalObject));
             return true;
         }
 
 
-        this.synchronizedButton = this.fileTreeview.captionLineAddIconButton("img_open-change-dark", "right",
+        this.synchronizedButton = this.fileTreeview.captionLineAddIconButton("img_open-change", "right",
             () => {
                 this.main.getCurrentWorkspace().synchronizeWithRepository();
             },
@@ -342,6 +370,13 @@ export class ProjectExplorer {
      */
     initWorkspacelistPanel() {
 
+        let addElementsOptions = () => {
+            let programmingLanguageSelection = ProgrammingLanguageManager.getInstance().getLanguagesSelection(this.main, false);
+            return programmingLanguageSelection.length > 1 ? programmingLanguageSelection.map(lang => {
+                return { object: lang, caption: lang.getTranslatedName(), iconClass: lang.getWorkspaceCssClass(false) };
+            }) : [];
+        };
+
         this.workspaceTreeview = new Treeview(this.accordion, {
             captionLine: {
                 enabled: true,
@@ -355,10 +390,12 @@ export class ProjectExplorer {
             confirmDelete: true,
             buttonAddElements: true,
             buttonAddElementsCaption: ProjectExplorerMessages.newWorkspace() + "...",
+            addElementsOptions: addElementsOptions,
             buttonAddFolders: true,
+            buttonFilter: true,
             minHeight: 150,
             flexWeight: "1",
-            defaultIconClass: "img_workspace-dark",
+            defaultIconClass: "img_workspace",
             comparator: (a, b) => {
                 return a.name > b.name ? 1 : a.name < b.name ? -1 : 0;
             },
@@ -371,7 +408,7 @@ export class ProjectExplorer {
             orderSetter: (workspace, order) => workspace.sorting_order = order
         })
 
-        this.workspaceTreeview.newNodeCallback = async (name, node) => {
+        this.workspaceTreeview.newNodeCallback = async (name, node, language: ProgrammingLanguage) => {
             let owner_id: number = this.main.user.id;
             if (this.main.workspacesOwnerId != null) {
                 owner_id = this.main.workspacesOwnerId;
@@ -380,7 +417,17 @@ export class ProjectExplorer {
             let w: Workspace = new Workspace(name, this.main, owner_id);
             w.isFolder = node.isFolder;
             w.parent_folder_id = node.getParent().externalObject?.id ?? null;
+            if (language) {
+                w.settings.language = language.name;
+                if (language.name == ProgrammingLanguageData.ByAssembly.name) {
+                    let defaultArchitecture = <string>this.main.getSettings().getValue("programmingLanguages.ByAssembly.defaultArchitecture");
+                    w.settings.assemblyArchitecture = defaultArchitecture ?? ByArchitecture.getArchitectures()[0].identifier;
+                }
+            } else {
+                w.settings.language = "Java";
+            }
             this.main.workspaceList.push(w);
+            if (!node.isFolder) node.iconClass = w.getIconClass();
 
             let success = this.main.user.is_testuser || await this.main.networkManager.sendCreateWorkspace(w, this.main.workspacesOwnerId);
             if (success) {
@@ -465,11 +512,8 @@ export class ProjectExplorer {
                     {
                         caption: ProjectExplorerMessages.newWorkspace() + "...",
                         callback: () => {
-                            while (!node.isFolder && !node.isRootNode && node != null) {
-                                node = node.getParent();
-                            }
-                            this.workspaceTreeview.selectNodeAndSetFocus(node, false);
-                            this.workspaceTreeview.addNewNode(false);
+                            // folder: new workspace becomes its first child; workspace: new workspace is placed below it
+                            this.workspaceTreeview.addNewNode(false, node);
                         }
                     });
 
@@ -488,7 +532,7 @@ export class ProjectExplorer {
                                 downloadFile(await WorkspaceExporter.exportFolder(workspace, this.workspaceTreeview), name + ".json")
                             }
                         }
-                    );
+                    ); WorkspaceExporter.reportMissingLibraries();
                 } else {
                     cmiList.push(
                         {
@@ -504,7 +548,8 @@ export class ProjectExplorer {
 
                                     this.main.workspaceList.push(newWorkspace);
 
-                                    this.workspaceTreeview.addNode(false, newWorkspace.name, node.iconClass, newWorkspace, node.getParent()?.ownKey ?? null);
+                                    let newNode = this.workspaceTreeview.addNode(false, newWorkspace.name, node.iconClass, newWorkspace, node.getParent()?.ownKey ?? null);
+                                    await this.workspaceTreeview.moveNodeBelow(newNode, node);
 
                                 } else if (response.message != null) {
                                     alert(response.message);
@@ -518,7 +563,7 @@ export class ProjectExplorer {
                                 downloadFile(await WorkspaceExporter.exportWorkspace(workspace), name + ".json")
                             }
                         }
-                    );
+                    ); WorkspaceExporter.reportMissingLibraries();
 
                     if (this.main.user.is_teacher && this.main.teacherExplorer.classPanel.size(true) > 0) {
                         cmiList.push({ caption: '-', callback: () => { } });
@@ -588,19 +633,32 @@ export class ProjectExplorer {
                                         workspace.repository_id = null;
                                         workspace.saved = false;
                                         await this.main.networkManager.sendUpdatesAsync(true);
-                                        node.iconClass = "img_workspace-dark";
+                                        node.iconClass = workspace.getIconClass();
                                         workspace.renderSynchronizeButton(node);
                                     }
                                 });
                         }
                     }
 
+                    if (this.main.workspacesOwnerId == this.main.user.id) {
+                        cmiList.push({ caption: '-', callback: () => { } });
+                        cmiList.push({
+                            // (the dialog itself asks the server whether the workspace has been published already)
+                            caption: this.main.userLibraryManager.getOwnLibraryOfWorkspace(workspace)
+                                ? UserLibraryMessages.updateLibrary() : UserLibraryMessages.publishAsLibrary(),
+                            callback: () => {
+                                new PublishLibraryDialog(this.main, workspace).open();
+                            }
+                        });
+                    }
+
                     cmiList.push({ caption: '-', callback: () => { } });
 
                     cmiList.push({
                         caption: ProjectExplorerMessages.settings() + "...",
-                        callback: () => {
-                            new WorkspaceSettingsDialog(workspace, this.main).open();
+                        callback: async (ws, node) => {
+                            await new WorkspaceSettingsDialog(workspace, this.main).open();
+                            node.iconClass = workspace.getIconClass();
                         }
                     })
 
@@ -727,8 +785,8 @@ export class ProjectExplorer {
 
             for (let file of files) {
 
-                this.fileTreeview.addNode(file.isFolder, file.name,
-                    file.isFolder ? undefined : FileTypeManager.filenameToFileType(file.name).iconclass, file);
+                let fileNode = this.fileTreeview.addNode(file.isFolder, file.name, undefined, file);
+                if (!file.isFolder) FileTypeManager.applyToNode(fileNode, file.name, this.main.getCurrentProgrammingLanguage());
 
                 this.renderHomeworkButton(file);
             }
@@ -737,15 +795,28 @@ export class ProjectExplorer {
         }
     }
 
+    /** shows the library icon in front of workspaces which are the source of an own library */
+    updateLibraryIcons() {
+        for (let node of this.workspaceTreeview.nodes) {
+            if (!node.isRootNode()) this.#updateLibraryIcon(node);
+        }
+    }
+
+    #updateLibraryIcon(node: TreeviewNode<Workspace, number>) {
+        let ws = node.externalObject;
+        let library = ws && !ws.isFolder && this.main.workspacesOwnerId == this.main.user?.id
+            ? this.main.userLibraryManager?.getOwnLibraryOfWorkspace(ws) : undefined;
+        node.secondIconClass = library ? "img_library" : undefined;
+        if (library) node.secondIconTooltip = library.name;
+    }
+
     renderWorkspaces(workspaceList: Workspace[]) {
 
         this.fileTreeview.clear();
         this.workspaceTreeview.clear();
 
         for (let ws of workspaceList) {
-            let iconClass = ws.repository_id == null ? 'img_workspace-dark' : 'img_workspace-dark-repository';
-            if (ws.isFolder) iconClass = undefined;
-            let node = this.workspaceTreeview.addNode(ws.isFolder, ws.name, iconClass, ws)
+            let node = this.workspaceTreeview.addNode(ws.isFolder, ws.name, ws.getIconClass(), ws)
 
             if (ws.name == '_Prüfungen' && ws.readonly) {
                 node.renderCaptionAsHtml = true;
@@ -758,6 +829,7 @@ export class ProjectExplorer {
             }
 
             ws.renderSynchronizeButton(node);
+            this.#updateLibraryIcon(node);
         }
 
         this.workspaceTreeview.sort();
@@ -777,7 +849,7 @@ export class ProjectExplorer {
         if (w.repository_id != null && w.owner_id == this.main.user.id) {
             this.synchronizedButton.setVisible(true);
 
-            if (!this.main.user.gui_state.helperHistory.repositoryButtonDone) {
+            if (!this.main.guiState.helperHistory?.repositoryButtonDone) {
 
                 Helper.showHelper("repositoryButton", this.main, jQuery(this.synchronizedButton.parent));
 
@@ -798,16 +870,12 @@ export class ProjectExplorer {
         this.main.editor.editor.setModel(null); // detach current model from editor
         this.main.getCurrentWorkspace()?.disposeMonacoModels();
 
-        DatabaseNewLongPollingListener.close();
-
-        if (this.main.interpreter.scheduler.state == SchedulerState.running) {
+        if (this.main.interpreter.state == SchedulerState.running) {
             this.main.interpreter.stop(false);
         }
 
         this.main.currentWorkspace = w;
 
-
-        this.renderFiles(w);
 
         if (w == null) {
             this.fileTreeview.addElementsButton.setVisible(false);
@@ -816,26 +884,35 @@ export class ProjectExplorer {
             this.fileTreeview.setCaption(ProjectExplorerMessages.selectWorkspace());
             this.synchronizedButton.setVisible(false);
             this.setFileActive(null);
+            this.renderFiles(w);
             return;
         }
 
-        if (selectElement) this.workspaceTreeview.selectElement(w, false);
+        // the files of the workspace are shown: the upper treeview has to be the file treeview, not the library treeview
+        this.showLibraries(false);
+
+        this.main.switchProgrammingLanguage(w.settings.language);
+        this.main.debugger?.visualDebugger?.onWorkspaceChanged();
+        this.renderFiles(w);
+
+        if (selectElement) this.workspaceTreeview.selectElement(w, false, scrollIntoView);
 
         w.createMonacoModels();
 
-        w.setLibraries(this.main.getCompiler());
+        // system libraries and user libraries of the workspace (user libraries may have to be loaded first)
+        let librariesLoaded = this.main.userLibraryManager.activateForWorkspace(w);
 
         let files = w.getFiles();
 
         if (w.currentlyOpenFile != null) {
-            this.setFileActive(w.currentlyOpenFile);
+            this.setFileActive(w.currentlyOpenFile, true);
         } else if (files.length > 0) {
-            this.setFileActive(files[0]);
+            this.setFileActive(files[0], true);
         } else {
             this.setFileActive(null);
         }
 
-        if (files.length == 0 && !this.main.user.gui_state.helperHistory.newFileHelperDone) {
+        if (files.length == 0 && !this.main.guiState.helperHistory?.newFileHelperDone) {
 
             Helper.showHelper("newFileHelper", this.main, jQuery(this.fileTreeview.addElementsButton.parent));
 
@@ -844,22 +921,97 @@ export class ProjectExplorer {
         this.showRepositoryButtonIfNeeded(w);
 
         let spritesheet = new SpritesheetData();
-        spritesheet.initializeSpritesheetForWorkspace(w, this.main).then(() => {
+        // compile after the user libraries are loaded: otherwise their classes would be reported as missing for a moment
+        Promise.all([spritesheet.initializeSpritesheetForWorkspace(w, this.main), librariesLoaded]).then(() => {
+            if (this.main.getCurrentWorkspace() !== w) return;
             for (let file of files) {
                 this.main.getCompiler().setFileDirty(file);
             }
-            this.main.bottomDiv.gradingManager?.setValues(w);
+            this.main.bottomDiv.gradingManager?.setValues(w.pruefung_id);
+            this.main.getCompiler().setFiles(files);
             this.main.getCompiler().triggerCompile();
         });
 
 
+        if (this.main.getSettings().getValue("output.clearOutputAfterWorkspaceChange") == "yes") {
+            this.main.getInterpreter()?.printManager?.clear();
+        }
 
     }
 
     lastOpenFile: GUIFile = null;
-    setFileActive(file: GUIFile) {
+    dontScrollIntoViewOnNextSetActive: boolean = false;
+    /**
+     * Toggle buttons "Dateien"/"Bibliotheken" in the caption of the file treeview and of the library treeview
+     */
+    #createViewToggle(): HTMLElement {
+        let $container = jQuery('<div class="joe_explorerViewToggle"></div>');
+        let files = new GUIToggleButton(UserLibraryMessages.files(), $container, !this.#showingLibraries);
+        let libraries = new GUIToggleButton(UserLibraryMessages.libraries(), $container, this.#showingLibraries);
+        files.linkTo(libraries);
+        files.onChange(checked => { if (checked) this.showLibraries(false) });
+        libraries.onChange(checked => { if (checked) this.showLibraries(true) });
+        this.#viewToggles.push({ files, libraries });
+        return $container[0];
+    }
+
+    /**
+     * Shows the library treeview (true) or the file treeview (false) at the place of the file treeview
+     */
+    showLibraries(showLibraries: boolean) {
+        if (showLibraries == this.#showingLibraries) return;
+        this.#showingLibraries = showLibraries;
+        for (let toggle of this.#viewToggles) {
+            if (toggle.libraries.checked != showLibraries) toggle.libraries.checked = showLibraries;
+            if (toggle.files.checked == showLibraries) toggle.files.checked = !showLibraries;
+        }
+        if (showLibraries) {
+            this.libraryTreeview.render();
+            this.accordion.replaceElement(this.fileTreeview, this.libraryTreeview.treeview);
+        } else {
+            this.accordion.replaceElement(this.libraryTreeview.treeview, this.fileTreeview);
+        }
+    }
+
+    /**
+     * Files of user libraries are shown read-only and aren't selected in the file treeview
+     */
+    #showLibraryFile(file: GUIFile) {
+        let editor = this.main.getMainEditor();
+        this.lastOpenFile?.saveViewState(editor);
+        editor.updateOptions({ readOnly: true });
+        this.dontScrollIntoViewOnNextSetActive = true;
+        editor.setModel(file.getMonacoModel());
+        file.restoreViewState(editor);
+        this.lastOpenFile = file;
+        this.libraryTreeview?.selectFile(file);
+        let library = file.userLibrary!;
+        this.#setLibraryFileBanner(UserLibraryMessages.readOnlyFileCaption(UserLibrary.displayName(file), library.name, library.version));
+    }
+
+    #setLibraryFileBanner(text: string | undefined) {
+        if (!text) {
+            this.#libraryFileBanner?.remove();
+            return;
+        }
+        if (!this.#libraryFileBanner) {
+            this.#libraryFileBanner = document.createElement("div");
+            this.#libraryFileBanner.className = "jo_ul_editorBanner";
+        }
+        this.#libraryFileBanner.textContent = text;
+        let container = this.main.getMainEditor().getContainerDomNode();
+        if (this.#libraryFileBanner.parentElement !== container) container.appendChild(this.#libraryFileBanner);
+    }
+
+    setFileActive(file: GUIFile, scrollIntoView: boolean = true) {
 
         if (file?.isFolder) return;
+
+        if (file?.userLibrary) {
+            this.#showLibraryFile(file);
+            return;
+        }
+        this.#setLibraryFileBanner(undefined);
 
         this.main.bottomDiv.homeworkManager.hideRevision();
 
@@ -870,15 +1022,24 @@ export class ProjectExplorer {
         if (file == null) {
             editor.setModel(monaco.editor.createModel(ProjectExplorerMessages.noFile(), "text"));
             editor.updateOptions({ readOnly: true });
-            this.fileTreeview.setCaption(ProjectExplorerMessages.noFile());
+            this.fileTreeview.setCaption(ProjectExplorerMessages.noFileYet());
         } else {
-            editor.updateOptions({ readOnly: this.main.getCurrentWorkspace()?.readonly && !this.main.user.is_teacher });
+            // caption may still read "no file" (e.g. after adding the first file to an empty workspace)
+            let workspace = this.main.getCurrentWorkspace();
+            if (workspace) this.fileTreeview.setCaption(workspace.name);
+
+            editor.updateOptions({ readOnly: workspace?.readonly && !this.main.user.is_teacher });
+            this.dontScrollIntoViewOnNextSetActive = true;
             editor.setModel(file.getMonacoModel());
-            if ([SchedulerState.running, SchedulerState.paused].indexOf(this.main.getInterpreter().scheduler.state) < 0) {
+            if ([SchedulerState.running, SchedulerState.paused].indexOf(this.main.getInterpreter().state) < 0) {
                 setTimeout(() => {
                     editor.focus();
                 }, 100);
             }
+
+            this.fileTreeview.selectElement(file, false, scrollIntoView);
+            file.restoreViewState(editor);
+            this.lastOpenFile = file;
 
             if (file.text_before_revision != null) {
                 this.main.bottomDiv.homeworkManager.showHomeWorkRevisionButton();
@@ -887,13 +1048,17 @@ export class ProjectExplorer {
             }
 
             this.main.getInterpreter().onFileSelected();
-        }
 
+        }
 
     }
 
     setActiveAfterExternalModelSet(f: GUIFile) {   // MP Aug. 24: Ändern zu file: File!
-        this.fileTreeview.selectElement(f, false);
+        if(this.dontScrollIntoViewOnNextSetActive){
+            this.dontScrollIntoViewOnNextSetActive = false;
+        } else {
+            this.fileTreeview.selectElement(f, false);
+        }
 
         this.lastOpenFile = f;
 
@@ -957,7 +1122,7 @@ export class ProjectExplorer {
             userId: this.main.user.id
         }
 
-        let response: GetWorkspacesResponse = await ajaxAsync("/servlet/getWorkspaces", request);
+        let response = await ajaxAsync("/servlet/getWorkspaces", request) as GetWorkspacesResponse;
 
         if (response.success == true) {
 
@@ -978,6 +1143,11 @@ export class ProjectExplorer {
 
             this.main.workspacesOwnerId = ae.id;
             this.main.restoreWorkspaces(response.workspaces, false);
+
+            // the context menu of workspaces needs to know which workspaces have been published as libraries
+            if (ae.id == this.main.user.id) {
+                this.main.userLibraryManager.loadOwnLibraries().catch(e => console.error("Couldn't load own libraries: ", e));
+            }
 
             if (ae.id != this.main.user.id) {
                 this.main.projectExplorer.setExplorerColor("rgba(255, 0, 0, 0.2", ae.familienname + ", " + ae.rufname);
@@ -1009,8 +1179,8 @@ export class ProjectExplorer {
         for (let node of this.fileTreeview.nodes.filter(node1 => !node1.isRootNode())) {
             let startButton = node.getIconButtonByTag("Start");
             let file = node.externalObject;
-            if (!startButton) startButton = node.addIconButton("img_start-dark", () => {
-                this.main.getInterpreter().start(file);
+            if (!startButton) startButton = node.addIconButton("img_start", () => {
+                this.main.getInterpreter().startWhenCompiled(file);
             }, GuiMessages.startMainProgram(), true);
             startButton.tag = "Start";
             startButton.setVisible(files.indexOf(file) >= 0);

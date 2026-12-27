@@ -26,7 +26,7 @@ We maintain two primary deployment environments on Cloudflare Pages using Git br
 Releases are managed using GitHub Actions via the [Manage Release Branch](.github/workflows/release.yml) workflow:
 
 1. When a new GitHub Release is **published** (or the workflow is manually dispatched), the workflow triggers automatically.
-2. The workflow checks out the repository at the release's git tag, writes the version to `VERSION` and `package.json`, commits/pushes to the default development branch (e.g., `main`), and force-pushes the commit to the `release` branch.
+2. The workflow checks out `main`, writes the version to `VERSION`, `package.json` and `package-lock.json`, commits/pushes to the default development branch (e.g., `main`), and force-pushes the commit to the `release` branch.
 3. Force-pushing to `release` triggers Cloudflare Pages to build and deploy to production.
 4. During the build, the app reads the application version from the `package.json` file.
 5. In parallel to the Cloudflare trigger, the workflow builds the static frontend and deploys it to GitHub Pages.

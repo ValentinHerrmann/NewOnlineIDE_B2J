@@ -7,6 +7,7 @@ import { NonPrimitiveType } from "../../types/NonPrimitiveType";
 import { StringClass } from '../system/javalang/ObjectClassStringClass';
 import { FilledShapeClass } from './FilledShapeClass';
 import { JRC } from '../../language/JavaRuntimeLibraryComments';
+import { getScaleX } from './PixiHelper';
 
 export class SectorClass extends FilledShapeClass {
     static __javaDeclarations: LibraryDeclarations = [
@@ -79,11 +80,10 @@ export class SectorClass extends FilledShapeClass {
 
     _mj$copy$Sector$(t: Thread, callback: CallbackFunction) {
         let copy = new SectorClass();
-        copy._cj$_constructor_$Sector$double$double$double$double$double(t, callback, this.mx, this.my, this.radius, this.startAngleRad, this.endAngleRad);
+        copy._cj$_constructor_$Sector$double$double$double$double$double(t, undefined, this.mx, this.my, this.radius, this.startAngleRad, this.endAngleRad);
         copy.drawRadii = this.drawRadii;
         copy.copyFrom(this);
         copy.render();
-        t.s.push(copy);
         if (callback) callback();
     }
 
@@ -134,8 +134,7 @@ export class SectorClass extends FilledShapeClass {
 
 
         if (this.fillColor != null) {
-            g.fill(this.fillColor);
-            g.alpha = this.fillAlpha;
+            g.fill({ color: this.fillColor, alpha: this.fillAlpha });
         }
 
 
@@ -154,7 +153,7 @@ export class SectorClass extends FilledShapeClass {
     };
 
     _setRadius(radius: number) {
-        this.radius = radius / this.container.scale.x;
+        this.radius = radius / getScaleX(this.container);
 
         this.render();
     }

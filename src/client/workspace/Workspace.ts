@@ -13,6 +13,8 @@ import type * as monaco from 'monaco-editor'
 import { Module } from '../../compiler/common/module/Module.js';
 import { TreeviewNode } from '../../tools/components/treeview/TreeviewNode.js';
 import { GuiMessages } from '../main/gui/language/GuiMessages.js';
+import { ProgrammingLanguageData } from '../../compiler/common/programminglanguage/ProgrammingLanguageData.js';
+import { ErrorLevel } from '../../compiler/common/Error.js';
 
 
 export class Workspace extends CompilerWorkspace {
@@ -38,15 +40,20 @@ export class Workspace extends CompilerWorkspace {
     comment?: string;
 
     private files: GUIFile[] = [];
+    errorDisplayLevelByFile: Map<GUIFile, ErrorLevel> = new Map();
 
     currentlyOpenFile: GUIFile;
     saved: boolean = true;
 
     pruefung_id: number;
 
+    /** user library versions the workspace uses (table userlibrary_workspace on the server) */
+    userLibraryVersionIds: number[] = [];
+
     userSpritesheet: PIXI.Spritesheet; // TODO!
 
     settings: WorkspaceSettings = {
+        language: "Java",
         libraries: []
     };
 
@@ -55,12 +62,19 @@ export class Workspace extends CompilerWorkspace {
         this.owner_id = owner_id;
     }
 
-    setLibraries(compiler: Compiler) {
+    /**
+     * @param additionalSystemLibraries system libraries the user libraries of the workspace need
+     */
+    setLibraries(compiler: Compiler, additionalSystemLibraries: string[] = []) {
+        compiler?.setLibraries(this.getSystemLibraries(additionalSystemLibraries));
+    }
 
-        let libManager = new JavaLibraryManager();
-        libManager.addLibraries(...this.settings.libraries);
-        libManager.addLibrariesToCompiler(compiler);
-
+    getSystemLibraries(additionalSystemLibraries: string[] = []): string[] {
+        let libraries = (this.settings.libraries ?? []).slice();
+        for (let library of additionalSystemLibraries) {
+            if (libraries.indexOf(library) < 0) libraries.push(library);
+        }
+        return libraries;
     }
 
 
@@ -139,11 +153,20 @@ export class Workspace extends CompilerWorkspace {
     }
 
 
+    /**
+     * Icon class for this workspace's node in the workspace treeview: depends on programming language
+     * and on whether the workspace is attached to a repository. Folders have no icon.
+     */
+    getIconClass(): string | undefined {
+        if (this.isFolder) return undefined;
+        return (ProgrammingLanguageData[this.settings?.language] ?? ProgrammingLanguageData.Java).workspaceCssClass(this.repository_id != null);
+    }
+
     renderSynchronizeButton(node: TreeviewNode<Workspace, number>) {
 
         let button = node.getIconButtonByTag("Synchronize");
         if (!button) {
-            button = node.addIconButton("img_open-change-dark", () => {
+            button = node.addIconButton("img_open-change", () => {
                 this.synchronizeWithRepository();
             }, GuiMessages.SynchronizeWorkspace(),
                 false)
@@ -186,6 +209,7 @@ export class Workspace extends CompilerWorkspace {
         w.has_write_permission_to_repository = wd.has_write_permission_to_repository;
         w.settings = settings;
         w.pruefung_id = wd.pruefung_id;
+        w.userLibraryVersionIds = wd.user_library_version_ids ?? [];
 
         w.spritesheetId = wd.spritesheet_id;
         w.readonly = wd.readonly;
@@ -238,7 +262,15 @@ export class Workspace extends CompilerWorkspace {
             }
         }
 
-        let replModule = this.main.getRepl().getCurrentModule();
+        // read-only files of user libraries (hover, go to definition, ... inside library code)
+        let libraryFiles: GUIFile[] = (<any>this.main).userLibraryManager?.getCurrentLibraryFiles() ?? [];
+        for (let file of libraryFiles) {
+            if (file.hasMonacoModel() && file.getMonacoModel() == model) {
+                return compiler.findModuleByFile(file);
+            }
+        }
+
+        let replModule = this.main.getRepl()?.getCurrentModule();
         if (replModule && replModule.file instanceof GUIFile) {
             if (replModule.file.getMonacoModel() == model) {
                 return replModule;
@@ -248,13 +280,13 @@ export class Workspace extends CompilerWorkspace {
         return undefined;
     }
 
-    async ensureModuleIsCompiled(module: Module) {
-        if (module.isReplModule()) {
-            this.main.getRepl().compile(module.file.getText(), false);
-        } else {
-            await this.main.getCompiler().updateSingleModuleForCodeCompletion(module);
-        }
-    }
+    // async ensureModuleIsCompiled(module: Module) {
+    //     if (module.isReplModule()) {
+    //         this.main.getRepl().compile(module.file.getText(), false);
+    //     } else {
+    //         await this.main.getCompiler().updateSingleModuleForCodeCompletion(module);
+    //     }
+    // }
 
     getCurrentlyEditedModule(): Module | undefined {
         let model = this.main.getMainEditor().getModel();

@@ -8,6 +8,7 @@ import * as UPNG from 'upng-js'
 import JSZip from 'jszip'
 import { SpritesheetDataMessages } from "./SpriteManagerLanguage.js";
 import { GetSpritesheetIdForWorkspaceRequest, GetSpritesheetIdForWorkspaceResponse } from "../communication/Data.js";
+import { JavaCompiler } from "../../compiler/java/JavaCompiler.js";
 
 
 export class SpritesheetData {
@@ -28,7 +29,7 @@ export class SpritesheetData {
             
             if(workspace.repository_id != null){
                 let request: GetSpritesheetIdForWorkspaceRequest = {workspace_id: workspace.id};
-                let response: GetSpritesheetIdForWorkspaceResponse = await ajaxAsync('servlet/getSpritesheetIdForWorkspace', request);
+                let response = await ajaxAsync('servlet/getSpritesheetIdForWorkspace', request) as GetSpritesheetIdForWorkspaceResponse;
                 workspace.spritesheetId = response.spritesheet_id;
             }
 
@@ -64,19 +65,21 @@ export class SpritesheetData {
          * See user-defined-spritesheets.md
          */
 
-        let spriteLibraryEnum = <JavaEnum>main.getCompiler().getType("SpriteLibrary");
-
-        /**
-         * object klass is the same for each instance of the embedded ide on a given webpage
-         */
-        let klass = spriteLibraryEnum.runtimeClass;
-        klass.removeUserSpritesheets(spriteLibraryEnum);
-        spriteIdentifiers.forEach(identifier => klass.addEntry(identifier, spriteLibraryEnum));
+        if(main.getCompiler() instanceof JavaCompiler){ 
+            let spriteLibraryEnum = <JavaEnum>main.getCompiler().getType("SpriteLibrary");
+    
+            /**
+             * object klass is the same for each instance of the embedded ide on a given webpage
+             */
+            let klass = spriteLibraryEnum.runtimeClass;
+            klass.removeUserSpritesheets(spriteLibraryEnum);
+            spriteIdentifiers.forEach(identifier => klass.addEntry(identifier, spriteLibraryEnum));
+        }
 
     }
 
 
-    async load(spritesheetIdOrURL: number | string): Promise<void> {
+    async load(spritesheetIdOrURL: number | string, alertIfSpritesheetMissing: boolean = true): Promise<void> {
         if (spritesheetIdOrURL == null) return;
 
         if (typeof spritesheetIdOrURL == "number") {
@@ -86,7 +89,7 @@ export class SpritesheetData {
         // let cacheManager = new CacheManager();
         // this.zipFile = await cacheManager.fetchUint8ArrayFromCache(spritesheetIdOrURL);
         // if (this.zipFile == null) {
-            await this.loadFromServer(spritesheetIdOrURL);
+            await this.loadFromServer(spritesheetIdOrURL, alertIfSpritesheetMissing);
             // if (this.zipFile != null) {
             //     cacheManager.store(spritesheetIdOrURL, this.zipFile);
             // }
@@ -105,7 +108,7 @@ export class SpritesheetData {
         this.pixiSpritesheetData.meta.size.h = img.height;
     }
 
-    private async loadFromServer(path: string): Promise<void> {
+    private async loadFromServer(path: string, alertIfSpritesheetMissing: boolean = true): Promise<void> {
 
         let headers: { [key: string]: string; } = {};
         if (csrfToken != null) headers = { "x-token-pm": csrfToken };
@@ -124,7 +127,9 @@ export class SpritesheetData {
 
                 },
                 error: (jqXHR, message) => {
-                    alert(SpritesheetDataMessages.couldntLoadSpritesheet() + message);
+                    if (alertIfSpritesheetMissing) {
+                        alert(SpritesheetDataMessages.couldntLoadSpritesheet() + message);
+                    }
                     reject();
                 }
             });

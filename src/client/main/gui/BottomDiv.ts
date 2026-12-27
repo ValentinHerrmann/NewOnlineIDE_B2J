@@ -13,7 +13,7 @@ import '/assets/css/tabs.css';
 import gridSVG from '/assets/graphics/grid.svg';
 import compileGIF from '/assets/graphics/compile.gif';
 import { BottomDivMessages } from "./language/GUILanguage.js";
-import { MainEmbedded } from "../../embedded/MainEmbedded.js";
+import type { MainEmbedded } from "../../embedded/MainEmbedded.js";
 
 export class BottomDiv {
 
@@ -57,12 +57,12 @@ export class BottomDiv {
         }
 
         if (withPCode) {
-            this.disassemblerTab = new Tab(BottomDivMessages.code(), ["jo_scrollable", "jo_pcodeTab"]);
+        this.disassemblerTab = new Tab('Disassembler', BottomDivMessages.code(), ["jo_scrollable", "jo_pcodeTab"]);
             this.tabManager.addTab(this.disassemblerTab);
         }
 
-        if(!(this.main as MainEmbedded).config?.hideUnitTests) {
-            this.jUnitTab = new Tab(BottomDivMessages.testRunner(), ["jo_testrunnerTab"]);
+        if (!(<MainEmbedded>this.main).config?.hideUnitTests) {
+            this.jUnitTab = new Tab('JUnit', BottomDivMessages.testRunner(), ["jo_testrunnerTab"]);
             this.tabManager.addTab(this.jUnitTab);
         }
 

@@ -1,9 +1,10 @@
 import { Compiler } from "../common/Compiler";
 import { IMain } from "../common/IMain";
-import { Language } from "../common/Language";
+import { ProgrammingLanguage } from "../common/programminglanguage/ProgrammingLanguage.ts";
 import { ColorProvider as JavaColorProvider } from "../common/monacoproviders/ColorProvider";
 import { ErrorMarker } from "../common/monacoproviders/ErrorMarker";
 import { JavaCompiler } from "./JavaCompiler";
+import { JavaClassDiagramProvider } from "./classdiagram/JavaClassDiagramProvider.ts";
 import { JavaCompletionItemProvider } from "./monacoproviders/JavaCompletionItemProvider";
 import { JavaDefinitionProvider } from "./monacoproviders/JavaDefinitionProvider";
 import { JavaFormatter } from "./monacoproviders/JavaFormatter";
@@ -17,14 +18,24 @@ import { JavaSymbolAndMethodMarker } from "./monacoproviders/JavaSymbolAndMethod
 import { JavaCodeActionProvider } from "./monacoproviders/quickfix/JavaCodeActionProvider.ts";
 import { JavaRepl as JavaRepl } from "./parser/repl/JavaRepl";
 import * as monaco from 'monaco-editor'
+import { JUnitTestFramework } from "./testrunner/JUnitTestFramework.ts";
+import { JavaLibraryManager } from "./runtime/JavaLibraryManager.ts";
+import { LibraryManager } from "../common/programminglanguage/LibraryManager.ts";
+import { DebuggerType } from "../common/debugger/Debugger.ts";
+import { ProgrammingLanguageData } from "../common/programminglanguage/ProgrammingLanguageData.ts";
+import type { Workspace } from "../../client/workspace/Workspace.ts";
+import { DOM } from "../../tools/DOM.ts";
+import { WorkspaceSettingsDialogMessages } from "../../client/main/gui/language/GUILanguage.ts";
+import type { Dialog } from "../../client/main/gui/Dialog.ts";
 
-export class JavaLanguage extends Language {
+export class JavaLanguage extends ProgrammingLanguage {
 
     private static instance: JavaLanguage;
 
+    private libraryManager: LibraryManager = new JavaLibraryManager();
 
     private constructor() {
-        super("Java", ".java", "myJava");
+        super(ProgrammingLanguageData.Java.name, ProgrammingLanguageData.Java.fileEndingWithOutDot, ProgrammingLanguageData.Java.monacoLanguageSelector);
         this.registerLanguageAtMonacoEditor();
         this.registerProviders();
     }
@@ -37,16 +48,20 @@ export class JavaLanguage extends Language {
         return JavaLanguage.instance;
     }
 
-
-    public static registerMain(main: IMain, errorMarker: ErrorMarker): JavaLanguage {
+    public registerMain(main: IMain, errorMarker: ErrorMarker) {
         let compiler = new JavaCompiler(main, errorMarker);
-        let instance = JavaLanguage.getInstance();
-        instance.registerCompiler(main, compiler);
         let repl = new JavaRepl(main, compiler);
-        instance.registerRepl(main, repl);
+        let settings = main.getSettings();
+
+        this.registerCompiler(main, compiler);
+        this.registerRepl(main, repl);
+        this.registerSettings(main, settings)
+        this.registerTestFramework(main, new JUnitTestFramework(main));
+        this.registerClassDiagramProvider(main, new JavaClassDiagramProvider(compiler));
+
         JavaOnDidTypeProvider.configureEditor(main.getMainEditor());
         new JavaSymbolAndMethodMarker(main);
-        return instance;
+
     }
 
 
@@ -64,9 +79,8 @@ export class JavaLanguage extends Language {
 
         new JavaColorProvider(this);
 
-        let formatter = new JavaFormatter();
-        monaco.languages.registerDocumentFormattingEditProvider(this.monacoLanguageSelector, formatter);
-        monaco.languages.registerOnTypeFormattingEditProvider(this.monacoLanguageSelector, formatter);
+        let formatter = new JavaFormatter(this);
+
         monaco.languages.registerCodeActionProvider(this.monacoLanguageSelector, new JavaCodeActionProvider(this));
     }
 
@@ -163,12 +177,14 @@ export class JavaLanguage extends Language {
                 'import', 'public', 'throws', 'case', 'instanceof', 'return',
                 'transient', 'catch', 'extends', 'try', 'final',
                 'static', 'finally', 'strictfp',
-                'volatile', 'const', 'native', 'super', 'true', 'false', 'null'
+                'volatile', 'const', 'native', 'super', 'true', 'false', 'null',
+                // contextual keywords (a variable named like this is colored as keyword, too)
+                'yield', 'when'
             ],
             print: ['print', 'println'],
             statements: ['for', 'while', 'if', 'then', 'else', 'do', 'break', 'continue'],
             types: ['int', 'boolean', 'char', 'float', 'double', 'long', 'void', 'byte', 'short',
-                'class', 'enum', 'interface', 'var'],
+                'class', 'enum', 'interface', 'record', 'var'],
             operators: [
                 '=', '>', '<', '!', '~', '?', ':',
                 '==', '<=', '>=', '!=', '&&', '||', '++', '--',
@@ -235,8 +251,9 @@ export class JavaLanguage extends Language {
                     // delimiter: after number because of .\d floats
                     [/[;,.]/, 'delimiter'],
                     // strings
+                    // text block (before the rules for single quotes)
+                    [/"""/, 'string', '@textblock'],
                     [/"([^"\\]|\\.)*$/, 'string.invalid'],
-                    [/"""/, 'string', '@string'],
                     [/"/, 'string', '@string'],
                     // characters
                     [/'[^\\']'/, 'string'],
@@ -268,8 +285,15 @@ export class JavaLanguage extends Language {
                     [/[^\\"]+/, 'string'],
                     [/@escapes/, 'string.escape'],
                     [/\\./, 'string.escape.invalid'],
-                    [/"""/, 'string', '@pop'],
                     [/"/, 'string', '@pop']
+                ],
+                // text block (""" ... """): spans several lines, single quotes inside don't end it
+                textblock: [
+                    [/[^\\"]+/, 'string'],
+                    [/@escapes/, 'string.escape'],
+                    [/\\./, 'string.escape.invalid'],
+                    [/"""/, 'string', '@pop'],
+                    [/"/, 'string']
                 ],
 
             },
@@ -280,7 +304,59 @@ export class JavaLanguage extends Language {
         //@ts-ignore
         monaco.languages.setMonarchTokensProvider('myJava', language);
 
+    }
 
+    public enable(main: IMain) {
+        let bottomDiv = main.getBottomDiv();
+        if (bottomDiv) {
+            bottomDiv.jUnitTab?.setVisible(true);
+            bottomDiv.disassemblerTab?.setVisible(true);
+        }
+        let rightDiv = main.getRightDiv();
+        if (rightDiv) {
+            rightDiv.memoryTab?.setVisible(false);
+        }
+        main.getInterpreter().showTriangleAtProgramPointer = true;
+
+        setTimeout(() => {
+            main.getActionManager().setVisible("interpreter.stepOver", true);
+            main.getActionManager().setVisible("interpreter.stepInto", true);
+            main.getActionManager().setVisible("interpreter.stepOut", true);
+            main.getActionManager().setVisible("interpreter.restart", true);
+            main.getActionManager().setVisible("interpreter.startTests", true);
+        }, 800);
+
+    }
+
+    public disable(main: IMain) {
+        let bottomDiv = main.getBottomDiv();
+        if (bottomDiv) {
+            bottomDiv.jUnitTab?.setVisible(false);
+            bottomDiv.disassemblerTab?.setVisible(false);
+        }
+    }
+
+    public beforeWorkspaceChange(main: IMain) {
+    }
+
+    getLibraryManager(): LibraryManager {
+        return this.libraryManager;
+    }
+
+    getDebuggerType(): DebuggerType {
+        return "java";
+    }
+
+    public setupWorkspaceSettings(dialog: Dialog, main: IMain, languageSpecificDiv: HTMLDivElement, workspace: Workspace) {
+        // system libraries are chosen together with user libraries in the project explorer (UserLibrariesDialog)
+        DOM.makeDiv(languageSpecificDiv, "dialog-subheading", "languagesettings").textContent = WorkspaceSettingsDialogMessages.usedLibraries();
+        DOM.makeDiv(languageSpecificDiv, "dialog-text").textContent = WorkspaceSettingsDialogMessages.librariesMovedHint();
+
+    }
+    
+    public retrieveWorkspaceSettings(main: IMain, $languageSpecificDiv: HTMLDivElement, workspace: Workspace): boolean {
+        // the libraries are no longer part of this dialog (see setupWorkspaceSettings)
+        return false;
     }
 
 }

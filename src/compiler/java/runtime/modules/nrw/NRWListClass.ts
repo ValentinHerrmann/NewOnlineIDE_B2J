@@ -1,3 +1,4 @@
+import type { JavaThread } from "../../JavaThread";
 import { BaseListType } from "../../../../common/BaseType.ts";
 import { CallbackFunction } from "../../../../common/interpreter/StepFunction.ts";
 import { Thread } from "../../../../common/interpreter/Thread.ts";
@@ -7,6 +8,7 @@ import { NonPrimitiveType } from "../../../types/NonPrimitiveType.ts";
 import { SystemCollection } from "../../system/collections/SystemCollection.ts";
 import { ObjectClassOrNull, StringClass } from "../../system/javalang/ObjectClassStringClass.ts";
 import { NRWLang } from "./NRWLang.ts";
+
 
 class ListNode {
     next: ListNode | undefined;
@@ -19,7 +21,7 @@ class ListNode {
 
 export class NRWListClass extends SystemCollection implements BaseListType {
     static __javaDeclarations: LibraryDeclarations = [
-        { type: "declaration", signature: "class List<ContentType>", comment: NRWLang.listClassComment },
+        { type: "declaration", package: "nrw", signature: "class List<ContentType>", comment: NRWLang.listClassComment },
 
         { type: "method", signature: "List()", native: NRWListClass.prototype._constructor, comment: NRWLang.listClassConstructorComment },
 
@@ -99,16 +101,16 @@ export class NRWListClass extends SystemCollection implements BaseListType {
         if (pContent != null) {
             if (this._hasAccess()) {
                 const newNode = new ListNode(pContent);
-                if (this.current != this.first) { // Fall: Nicht an erster Stelle einfuegen.
+                if (this.current != this.first) { // Fall: Nicht an erster Stelle einfügen.
                     const previous = this._getPrevious(this.current);
                     newNode.next = previous.next;
                     previous.next = newNode;
-                } else { // Fall: An erster Stelle einfuegen.
+                } else { // Fall: An erster Stelle einfügen.
                     newNode.next = this.first;
                     this.first = newNode;
                 }
             } else {
-                if (this._isEmpty()) { // Fall: In leere Liste einfuegen.
+                if (this._isEmpty()) { // Fall: In leere Liste einfügen.
 
                     // Neuen Knoten erstellen.
                     const newNode = new ListNode(pContent);
@@ -123,9 +125,9 @@ export class NRWListClass extends SystemCollection implements BaseListType {
 
     _append(pContent: ObjectClassOrNull) {
         if (pContent != null) {
-            if (this._isEmpty()) { // Fall: An leere Liste anfuegen.
+            if (this._isEmpty()) { // Fall: An leere Liste anfügen.
                 this._insert(pContent);
-            } else { // Fall: An nicht-leere Liste anfuegen.
+            } else { // Fall: An nicht-leere Liste anfügen.
 
                 // Neuen Knoten erstellen.
                 const newNode = new ListNode(pContent);
@@ -140,15 +142,15 @@ export class NRWListClass extends SystemCollection implements BaseListType {
         if (pList != this && pList != null && !pList._isEmpty()) { // Nichts tun,
             // wenn pList und this identisch, pList leer oder nicht existent.
 
-            if (this._isEmpty()) { // Fall: An leere Liste anfuegen.
+            if (this._isEmpty()) { // Fall: An leere Liste anfügen.
                 this.first = pList.first;
                 this.last = pList.last;
-            } else { // Fall: An nicht-leere Liste anfuegen.
+            } else { // Fall: An nicht-leere Liste anfügen.
                 this.last.next = pList.first;
                 this.last = pList.last;
             }
 
-            // Liste pList loeschen.
+            // Liste pList löschen.
             pList.first = null;
             pList.last = null;
             pList.current = null;
@@ -174,7 +176,7 @@ export class NRWListClass extends SystemCollection implements BaseListType {
             this.current.next = null
             this.current = temp;
 
-            //Beim Loeschen des letzten Elements last auf null setzen. 
+            //Beim Löschen des letzten Elements last auf null setzen.
             if (this._isEmpty()) {
                 this.last = null;
             }
@@ -203,13 +205,13 @@ export class NRWListClass extends SystemCollection implements BaseListType {
         }
         let element = this.first.contentObject;
         if (typeof element == "object" || Array.isArray(element) || element == null) {
-            t._arrayOfObjectsToString(this.getElements(), () => {
+            (<JavaThread>t)._arrayOfObjectsToString(this.getElements(), () => {
                 t.s.push(new StringClass(t.s.pop()));
                 if (callback) callback();
             })
             return;
         } else {
-            t.s.push(new StringClass(t._primitiveElementOrArrayToString(this.getElements())));
+            t.s.push(new StringClass((<JavaThread>t)._primitiveElementOrArrayToString(this.getElements())));
             if (callback) callback();
             return;
         }

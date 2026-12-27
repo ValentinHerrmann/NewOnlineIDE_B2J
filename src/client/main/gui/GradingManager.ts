@@ -5,7 +5,9 @@ import { Workspace } from "../../workspace/Workspace.js";
 import { Main } from "../Main.js";
 import { Tab, TabManager } from '../../../tools/TabManager.js';
 import { GradingManagerMessages } from './language/GUILanguage.js';
-import { AdminMessages } from '../../administration/AdministrationMessages.js';
+import type { GradeData } from '../../communication/Data.js';
+import '/assets/css/gradingtab.css';
+import { GradingMessages } from './language/GradingMessages.js';
 
 export class GradingManager {
 
@@ -23,20 +25,22 @@ export class GradingManager {
 
     tab: Tab;
 
+    pruefungId: number;
+
     constructor(private main: Main, tabManager: TabManager) {
 
-        this.tab = new Tab(GradingManagerMessages.evaluation(), ["jo_gradingTab"]);
+        this.tab = new Tab('Grading', GradingManagerMessages.evaluation(), ["jo_gradingTab"]);
         tabManager.addTab(this.tab);
         this.$gradingTab = jQuery(this.tab.bodyDiv);
 
-        PushClientManager.getInstance().subscribe("onGradeChangedInPruefungAdministration", () => { this.setValues(this.main.currentWorkspace) })
+        PushClientManager.getInstance().subscribe("onGradeChangedInPruefungAdministration", (gradeData: GradeData) => { this.setValues(this.pruefungId) })
     }
 
     initGUI() {
         let that = this;
 
         this.$gradingTab.empty();
-        this.$gradingTab.css('display','none');
+        this.$gradingTab.css('display', 'none');
 
         let upperRow = makeDiv(null, "jo_grading_upperRow");
 
@@ -55,13 +59,13 @@ export class GradingManager {
 
         $l1.append(makeDiv(null, null, GradingManagerMessages.points() + ": "), this.$gradingPoints);
         $l2.append(makeDiv(null, null, GradingManagerMessages.grade() + ": "), this.$gradingMark);
-        this.$l3.append(makeDiv(null, null, AdminMessages.groupLong() + ": "), this.$group);
-        this.$l4.append(makeDiv(null, null, AdminMessages.attendance() + ": "), this.$attendence);
+        this.$l3.append(makeDiv(null, null, GradingMessages.groupLong() + ": "), this.$group);
+        this.$l4.append(makeDiv(null, null, GradingMessages.attendance() + ": "), this.$attendence);
 
         upperRow.append($l1, $l2, this.$l3, this.$l4);
 
 
-        this.$gradingCommentMarkdown = jQuery(`<textarea class="jo_grading_commentmarkdown" placeholder="${GradingManagerMessages.remark()} ..."></textarea>`);
+        this.$gradingCommentMarkdown = jQuery(`<textarea class="jo_grading_commentmarkdown" placeholder="${GradingManagerMessages.remark()} ..." maxlength="1000"></textarea>`);
         this.$gradingCommentMarkdown.on('input', () => { that.onChange() })
 
         if (!that.main.user.is_teacher) {
@@ -78,18 +82,22 @@ export class GradingManager {
 
     }
 
-    setValues(ws: Workspace) {
+    async setValues(pruefungId: number) {
 
-        if (ws == null) return;
+        this.pruefungId = pruefungId;
 
+        if (pruefungId == null) {this.hideGrading(); return;}
+
+        let studentId = this.main.workspacesOwnerId;
+        let gradeData = await this.main.networkManager.fetchGrade(studentId, pruefungId);
 
         let hideGrading: boolean = false;
 
         if (this.main.user.is_teacher) {
-            hideGrading = this.main.workspacesOwnerId == this.main.user.id;
+            hideGrading = studentId == this.main.user.id;
         } else {
-            hideGrading = this.isEmptyOrNull(ws.grade) &&
-                this.isEmptyOrNull(ws.points) && this.isEmptyOrNull(ws.comment);
+            hideGrading = this.isEmptyOrNull(gradeData?.grade) &&
+                this.isEmptyOrNull(gradeData?.points) && this.isEmptyOrNull(gradeData?.comment);
             this.$l3.css('display', 'none');
             this.$l4.css('display', 'none');
         }
@@ -100,27 +108,27 @@ export class GradingManager {
 
         this.tab.setVisible(!hideGrading);
 
-        if(hideGrading){
+        if (hideGrading) {
             return;
         }
 
         this.dontFireOnChange = true;
-        this.$gradingMark.val(ws.grade == null ? "" : ws.grade);
-        this.$gradingPoints.val(ws.points == null ? "" : ws.points);
-        this.$gradingCommentMarkdown.val(ws.comment == null ? "" : ws.comment);
+        this.$gradingMark.val(gradeData?.grade == null ? "" : gradeData.grade);
+        this.$gradingPoints.val(gradeData?.points == null ? "" : gradeData.points);
+        this.$gradingCommentMarkdown.val(gradeData?.comment == null ? "" : gradeData.comment);
 
         let group: string = "A";
         let attendance: string = GradingManagerMessages.yes();
-        let pruefung = this.main.teacherExplorer.pruefungen?.find(p => p.id == ws.pruefung_id);
+        let pruefung = this.main.teacherExplorer.pruefungen?.find(p => p.id == pruefungId);
         if (pruefung != null) {
             if (pruefung.pruefungStudentGroups != null) {
-                let sm = pruefung.pruefungStudentGroups.studentGroups.find(m => m.student_id == ws.owner_id);
+                let sm = pruefung.pruefungStudentGroups.studentGroups.find(m => m.student_id == studentId);
                 if (sm != null) {
                     group = sm.group;
                 }
             }
             if (pruefung.pruefungStudentModes != null) {
-                let sm = pruefung.pruefungStudentModes.studentModes.find(m => m.student_id == ws.owner_id);
+                let sm = pruefung.pruefungStudentModes.studentModes.find(m => m.student_id == studentId);
                 if (sm != null) {
                     if (sm.mode == "manualOff")
                         attendance = GradingManagerMessages.no();
@@ -133,16 +141,20 @@ export class GradingManager {
         this.dontFireOnChange = false;
     }
 
+    hideGrading(){
+        this.tab.setVisible(false);
+    }
+
     onChange() {
-        if (this.dontFireOnChange) return;
-        let ws = this.main.currentWorkspace;
-        if (ws != null) {
-            ws.grade = (<string>this.$gradingMark.val())?.trim();
-            ws.points = (<string>this.$gradingPoints.val())?.trim();
-            ws.comment = (<string>this.$gradingCommentMarkdown.val())?.trim();
-            // ws.attended_exam = this.$attendedExam.is(":checked");
-            ws.saved = false;
-        }
+        if (this.dontFireOnChange || this.pruefungId == null) return;
+        let grade = (<string>this.$gradingMark.val())?.trim();
+        let points = (<string>this.$gradingPoints.val())?.trim();
+        let comment = (<string>this.$gradingCommentMarkdown.val())?.trim();
+
+        let studentId = this.main.workspacesOwnerId;
+
+        this.main.networkManager.createOrUpdateGrade(studentId, this.pruefungId, grade, points, comment);
+
     }
 
 

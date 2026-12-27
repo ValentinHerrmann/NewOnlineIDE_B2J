@@ -17,10 +17,15 @@ export class GNGModule extends JavaLibraryModule {
     constructor() {
         super();
         this.classesInterfacesEnums.push(
-            // Graphics'n Games (GNG)
+            // Graphics'n'Games (GNG)
             GNGBaseFigur, GNGKreis, GNGRechteck, GNGDreieck, GNGText, GNGFigur,
             GNGAktionsempfaenger, GNGZeichenfensterClass, GNGTurtle, GNGEreignisbehandlung
         )
+        this.setPackage("gng", ...this.classesInterfacesEnums);
+    }
+
+    getStandardImports(): string[][] {
+        return [["gng", "*"]];
     }
 
 

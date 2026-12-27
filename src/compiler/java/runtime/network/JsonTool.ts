@@ -1,7 +1,7 @@
 import { Klass } from "../../../common/interpreter/StepFunction";
 import { JavaTypeStore } from "../../module/JavaTypeStore";
 import { JavaArrayType } from "../../types/JavaArrayType";
-import { GenericVariantOfJavaClass, IJavaClass, JavaClass } from "../../types/JavaClass";
+import { ParameterizedClassType, IJavaClass, JavaClass } from "../../types/JavaClass";
 import { JavaEnum } from "../../types/JavaEnum";
 import { JavaType } from "../../types/JavaType";
 import { EnumClass } from "../system/javalang/EnumClass";
@@ -71,7 +71,7 @@ export class JsonTool {
 
         let serializedObject: SerializedObject = { "!k": klass.identifier, "!i": index };
 
-        // Don't serialize system classes unless they are explicitely serializable
+        // Don't serialize system classes unless they are explicitly serializable
         if (klass.module.isLibraryModule) {
             return null;
         }

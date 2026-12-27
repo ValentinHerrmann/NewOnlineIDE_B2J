@@ -3,24 +3,25 @@ import { EmptyRange, IRange } from "../../common/range/Range";
 import { TokenType, TokenTypeReadable } from "../TokenType.ts";
 import { JavaBaseModule } from "../module/JavaBaseModule";
 import { JavaField } from "./JavaField";
-import { GenericTypeParameter } from "./GenericTypeParameter";
-import { JavaClass } from "./JavaClass";
+import { TypeVariable } from "./TypeVariable";
+import { findMethodWithSignature, JavaClass } from "./JavaClass";
 import { JavaTypeWithInstanceInitializer } from "./JavaTypeWithInstanceInitializer.ts";
-import { JavaInterface } from "./JavaInterface";
+import { IJavaInterface, JavaInterface } from "./JavaInterface";
 import { JavaType } from "./JavaType";
 import { JavaMethod } from "./JavaMethod";
 import { NonPrimitiveType } from "./NonPrimitiveType";
 import { Visibility } from "./Visibility.ts";
 import { Klass } from "../../common/interpreter/StepFunction.ts";
-import { JavaArrayType } from "./JavaArrayType.ts";
+import { TypeFactory } from "./generics/TypeFactory.ts";
 import { PrimitiveType } from "../runtime/system/primitiveTypes/PrimitiveType.ts";
 import { JavaParameter } from "./JavaParameter.ts";
 import { JCM } from "../language/JavaCompilerMessages.ts";
-import * as monaco from 'monaco-editor'
 import { ClassClass } from "../runtime/system/ClassClass.ts";
 
 
 export class JavaEnum extends JavaTypeWithInstanceInitializer {
+
+    readonly kind = "enum";
 
     fields: JavaField[] = [];
     methods: JavaMethod[] = [];
@@ -30,7 +31,13 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
      */
     id: number;
 
-    private implements: JavaInterface[] = [];
+    private implements: IJavaInterface[] = [];
+
+    /**
+     * Fields of the enum constants which have no class body (see MemberBuilder). If the enum has abstract methods (own
+     * ones or methods of its interfaces which it doesn't implement), each of them is an error.
+     */
+    constantsWithoutBody: JavaField[] = [];
 
 
 
@@ -71,24 +78,52 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
         return this.baseEnumClass;
     }
 
-    isGenericTypeParameter(): boolean {
-        return false;
-    }
-
-    isGenericVariant(): boolean {
-        return false;
-    }
-
     getFile(): CompilerFile {
         return this.module.file;
     }
 
-    getCopyWithConcreteType(_typeMap: Map<GenericTypeParameter, NonPrimitiveType>): JavaEnum {
-        return this;
+    getImplements(): IJavaInterface[] {
+        return this.implements;
     }
 
-    getImplements(): JavaInterface[] {
-        return this.implements;
+    addImplements(impl: IJavaInterface) {
+        this.implements.push(impl);
+    }
+
+    getAllImplementedInterfaces(): IJavaInterface[] {
+        let interfaces: IJavaInterface[] = [];
+        for (let intf of this.implements) interfaces.push(intf, ...intf.getAllImplementedInterfaces());
+        return interfaces;
+    }
+
+    /**
+     * The classes of the bodies of enum constants extend the enum (see JavaClass.enumConstantIdentifier), so the enum
+     * offers what a JavaClass expects of its base class.
+     */
+    getOwnAndInheritedFields(): JavaField[] {
+        return this.getFields().concat(this.baseEnumClass.getOwnAndInheritedFields());
+    }
+
+    hasAncestorOrIs(objectType: NonPrimitiveType): boolean {
+        return this == objectType || this.baseEnumClass.hasAncestorOrIs(objectType);
+    }
+
+    findMethodWithSignature(otherMethod: JavaMethod): JavaMethod | undefined {
+        return findMethodWithSignature(this, otherMethod);
+    }
+
+    isAbstract(): boolean {
+        return false;
+    }
+
+    public registerExtendsImplementsOnAncestors(type?: NonPrimitiveType) {
+        if (type) this.registerChildType(type);
+        type = type || this;
+
+        this.baseEnumClass.registerExtendsImplementsOnAncestors(type);
+        for (let impl of this.implements) {
+            (<JavaInterface>impl).registerExtendsImplementsOnAncestors(type);
+        }
     }
 
     public getFields(): JavaField[] {
@@ -106,40 +141,8 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
     }
 
 
-    canImplicitlyCastTo(otherType: JavaType): boolean {
-        if (otherType.isPrimitive) return false;
-
-        if (otherType instanceof JavaInterface) {
-            for (let intf of this.implements) {
-                if (intf.canExplicitlyCastTo(otherType)) return true;
-            }
-            return false;
-        }
-
-        if (otherType instanceof JavaEnum) {
-            if (otherType == this) return true;
-            return false;
-        }
-
-        if (otherType instanceof JavaClass) {
-            if (otherType.identifier == 'Object') return true;
-            return false;
-        }
-
-        return false;
-
-    }
-
-    canExplicitlyCastTo(otherType: JavaType): boolean {
-        return this.canImplicitlyCastTo(otherType);
-    }
-
     toString(): string {
         return this.identifier;
-    }
-
-    getAbsoluteName(): string {
-        return this.pathAndIdentifier;
     }
 
     getDeclaration(): string {
@@ -149,66 +152,28 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
         return decl;
     }
 
-    getCompletionItems(visibilityUpTo: Visibility, leftBracketAlreadyThere: boolean, identifierAndBracketAfterCursor: string,
-        rangeToReplace: monaco.IRange, methodContext?: JavaMethod, onlyStatic?: false): monaco.languages.CompletionItem[] {
-
-        let itemList: monaco.languages.CompletionItem[] = [];
-
-        for (let field of this.getFields().filter(f => f.visibility <= visibilityUpTo && (f._isStatic || !onlyStatic))) {
-            itemList.push({
-                label: field.toString(),
-                kind: monaco.languages.CompletionItemKind.Field,
-                insertText: field.identifier,
-                range: rangeToReplace,
-                documentation: field.documentation == null ? undefined : {
-                    value: typeof field.documentation == "string" ? field.documentation : field.documentation()
-                }
-            });
-        }
-
-        for (let method of this.getAllMethods().filter(m => (m.classEnumInterface == this || m.visibility != TokenType.keywordPrivate) && (m.isStatic || !onlyStatic))) {
-
-            itemList.push({
-                label: method.getCompletionLabel(),
-                filterText: method.identifier,
-                command: {
-                    id: "editor.action.triggerParameterHints",
-                    title: '123',
-                    arguments: []
-                },
-                kind: monaco.languages.CompletionItemKind.Method,
-                insertText: method.getCompletionSnippet(leftBracketAlreadyThere),
-                range: rangeToReplace,
-                detail: method.returnParameterType ? method.returnParameterType.getDeclaration() : "void",
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                documentation: method.documentation == null ? undefined : {
-                    value: typeof method.documentation == "string" ? method.documentation : method.documentation()
-                }
-            });
-        }
-
-        return itemList;
-
-
-    }
-
-    addValuesMethod(klass: Klass, stringType: PrimitiveType) {
+    /**
+     * Methods every enum type has: static values() and valueOf(String), and compareTo (as in java, enum types are
+     * Comparable to themselves)
+     * @param comparableInterface declaration of Comparable<T> (undefined: the enum type doesn't implement it)
+     */
+    addValuesMethod(klass: Klass, stringType: PrimitiveType, intType: PrimitiveType, comparableInterface: JavaInterface | undefined) {
 
         klass["_values"] = (klass["_mn$values$" + this.identifier + "_I$"] = () => {
             return klass.values;
         })
 
         let valuesMethod = new JavaMethod("values", EmptyRange.instance, this.module, TokenType.keywordPublic);
-        valuesMethod.returnParameterType = new JavaArrayType(this, 1, this.module, EmptyRange.instance);
+        valuesMethod.returnParameterType = TypeFactory.arrayOf(this, 1);
         valuesMethod.isStatic = true;
         valuesMethod.hasImplementationWithNativeCallingConvention = true;
+        valuesMethod.classEnumInterface = this;
 
         this.methods.push(valuesMethod);
 
+        // klass extends EnumClass (runtime class of Enum), see EnumClass.valueOfName
         klass["_valueOf"] = (klass["_mn$valueOf$" + this.identifier + "$string"] = (name: string) => {
-            let value = klass[name];
-            if (!value) return null;
-            return value;
+            return klass.valueOfName(name, this.javaName);
         })
 
         let valueOfMethod = new JavaMethod("valueOf", EmptyRange.instance, this.module, TokenType.keywordPublic);
@@ -216,8 +181,30 @@ export class JavaEnum extends JavaTypeWithInstanceInitializer {
         valueOfMethod.parameters.push(new JavaParameter("name", EmptyRange.instance, this.module, stringType, true, false, false));
         valueOfMethod.isStatic = true;
         valueOfMethod.hasImplementationWithNativeCallingConvention = true;
+        valueOfMethod.classEnumInterface = this;
 
         this.methods.push(valueOfMethod);
+
+        if (comparableInterface) this.addCompareToMethod(klass, intType, comparableInterface);
+    }
+
+    /**
+     * public final int compareTo(E other): difference of the ordinals, as in java (see EnumClass._compareTo)
+     */
+    private addCompareToMethod(klass: Klass, intType: PrimitiveType, comparableInterface: JavaInterface) {
+        this.implements.push(TypeFactory.parameterize(comparableInterface, [this]));
+        comparableInterface.registerExtendsImplementsOnAncestors(this);     // instanceof Comparable
+
+        let compareToMethod = new JavaMethod("compareTo", EmptyRange.instance, this.module, TokenType.keywordPublic);
+        compareToMethod.returnParameterType = intType;
+        compareToMethod.parameters.push(new JavaParameter("other", EmptyRange.instance, this.module, this, true, false, false));
+        compareToMethod.isFinal = true;
+        compareToMethod.hasImplementationWithNativeCallingConvention = true;
+        compareToMethod.classEnumInterface = this;
+        this.methods.push(compareToMethod);
+
+        // klass extends EnumClass, which implements compareTo (calls via Comparable: _mj$compareTo$int$T)
+        klass.prototype[compareToMethod.getInternalName("native")] = klass.prototype._compareTo;
     }
 
 

@@ -10,13 +10,7 @@ import { EmbeddedMessages } from "./EmbeddedMessages.js";
 import markdownit from 'markdown-it';
 import * as monaco from 'monaco-editor'
 import { Treeview } from "../../tools/components/treeview/Treeview.js";
-
-type FileData = {
-    type?: string,
-    file?: GUIFile,
-    hint?: string,
-    $fileDiv: JQuery<HTMLElement>
-}
+import { ProgrammingLanguageData } from "../../compiler/common/programminglanguage/ProgrammingLanguageData.js";
 
 export class EmbeddedFileExplorer {
 
@@ -24,10 +18,10 @@ export class EmbeddedFileExplorer {
 
     constructor(private $fileListDiv: JQuery<HTMLElement>, private main: MainEmbedded) {
 
-        this.treeview = new Treeview($fileListDiv[0], {
+        this.treeview = new Treeview(<HTMLDivElement>$fileListDiv[0], {
             captionLine: {
                 enabled: true,
-                text: "Programmdateien"
+                text: "Dateien"
             },
             withSelection: true,
             selectMultiple: false,
@@ -45,9 +39,9 @@ export class EmbeddedFileExplorer {
 
         this.treeview.newNodeCallback = async (name, node) => {
             let file = this.main.addFile({ text: "", title: name });
-            
-            let fileType = FileTypeManager.filenameToFileType(file.name);
-            node.iconClass = fileType.iconclass;
+
+            let fileType = FileTypeManager.filenameToFileType(file.name, this.main.getCurrentProgrammingLanguage());
+            FileTypeManager.applyToNode(node, file.name, this.main.getCurrentProgrammingLanguage());
             node.readOnly = fileType.suffix == ".md";
             node.externalObject = file;
 
@@ -57,20 +51,34 @@ export class EmbeddedFileExplorer {
         }
 
         this.treeview.renameCallback = async (file, newName, node): Promise<{ correctedName: string; success: boolean; }> => {
+            if(file.readOnly) {
+                alert("Diese Datei ist schreibgeschützt und kann nicht umbenannt werden.");
+                return { correctedName: file.name, success: false };
+            }
             const previousName = file.name;
             newName = newName.substring(0, 30);
             file.name = newName;
             file.setSaved(false);
+            main.saveScripts();
+            let fileType = FileTypeManager.filenameToFileType(newName, this.main.getCurrentProgrammingLanguage());
+            monaco.editor.setModelLanguage(file.getMonacoModel(), fileType.language);
+            FileTypeManager.applyToNode(node, newName, this.main.getCurrentProgrammingLanguage());
+            this.main.editor?.updateInactiveFileNotice();
             OnlineIDEAccessImpl.notifyFileRenamed(this.main, previousName, newName);
-            return {correctedName: newName, success: true};
+
+            return { correctedName: newName, success: true };
         }
 
         this.treeview.deleteCallback = async (file, node) => {
+            if(file.readOnly) {
+                alert("Diese Datei ist schreibgeschützt und kann nicht gelöscht werden.");
+                return false;
+            }
             const deletedName = file.name;
             let files = this.treeview.nodes.filter(node => !node.isRootNode() && node.externalObject != file).map(node => node.externalObject);
             this.main.removeFile(file);
-            if(node?.hasFocus){
-                if(files.length > 0){
+            if (node?.hasFocus) {
+                if (files.length > 0) {
                     this.selectFile(files[0], true);
                 } else {
                     this.selectFirstFileIfPresent();
@@ -104,9 +112,10 @@ export class EmbeddedFileExplorer {
     getUniqueFilename(): string {
         let newFileName = EmbeddedMessages.NewFileName();
 
+        let suffix = "." + (this.main.getCurrentProgrammingLanguage()?.fileEndingWithOutDot ?? "java");
         let i = 0;
-        let name: string = newFileName + " " + i + ".java";
-        while (this.treeview.nodes.some(node => node.caption == (name = newFileName + " " + i + ".java"))) {
+        let name: string = newFileName + " " + i + suffix;
+        while (this.treeview.nodes.some(node => node.caption == (name = newFileName + " " + i + suffix))) {
             i++;
         }
 
@@ -122,9 +131,9 @@ export class EmbeddedFileExplorer {
 
     addFile(file: GUIFile) {
 
-        let fileType = FileTypeManager.filenameToFileType(file.name);
-        let iconclass = fileType.iconclass;
-        let node = this.treeview.addNode(false, file.name, iconclass, file);
+        let fileType = FileTypeManager.filenameToFileType(file.name, this.main.getCurrentProgrammingLanguage());
+        let node = this.treeview.addNode(false, file.name, undefined, file);
+        FileTypeManager.applyToNode(node, file.name, this.main.getCurrentProgrammingLanguage());
         node.readOnly = fileType.suffix == ".md";
 
     }
@@ -135,41 +144,13 @@ export class EmbeddedFileExplorer {
         this.treeview.nodes.forEach(node => node.externalObject?.setSaved(false));
     }
 
-    renameElement(fileData: FileData, callback: () => void) {
-        let that = this;
-        let $div = fileData.$fileDiv.find('.jo_filename');
-        let pointPos = fileData.file.name.indexOf('.');
-        let selection = pointPos == null ? null : { start: 0, end: pointPos };
-        makeEditable($div, $div, (newText: string) => {
-            fileData.file.name = newText;
-            $div.html(newText);
-            fileData.$fileDiv.removeClass('jo_java jo_emptyFile jo_xml jo_json jo_text');
-            let fileType = FileTypeManager.filenameToFileType(newText);
-            fileData.$fileDiv.addClass("jo_" + fileType.iconclass);
-            monaco.editor.setModelLanguage(fileData.file?.getMonacoModel(), fileType.language);
-            if (callback != null) callback();
-        }, selection);
-
-    }
-
     selectFile(file: GUIFile, focusEditorSubsequently: boolean = true) {
 
         if (!file) return;
 
-        let type = FileTypeManager.filenameToFileType(file.name);
+        let type = FileTypeManager.filenameToFileType(file.name, this.main.getCurrentProgrammingLanguage());
 
         switch (type.suffix) {
-            case ".java":
-                this.main.$hintDiv.hide();
-                this.main.$monacoDiv.show();
-                this.main.setFileActive(file);
-                if (focusEditorSubsequently) {
-                    setTimeout(() => {
-                        this.main.getMainEditor().focus();
-                    }, 100);
-                }
-                this.main.interpreter.onFileSelected();
-                break;
             case ".md":
                 this.main.$monacoDiv.hide();
                 this.main.$hintDiv.show();
@@ -213,6 +194,22 @@ export class EmbeddedFileExplorer {
                     this.main.$hintDiv.html(html);
                 });
                 break;
+
+            default:
+                this.main.$hintDiv.hide();
+                this.main.$monacoDiv.show();
+                this.main.setFileActive(file);
+                if (focusEditorSubsequently) {
+                    setTimeout(() => {
+                        this.main.getMainEditor().focus();
+                    }, 100);
+                }
+                this.main.interpreter.onFileSelected();
+                if (this.main.currentWorkspace.settings.language == ProgrammingLanguageData.ByAssembly.name && focusEditorSubsequently) {
+                    this.main.getCompiler().forceRecompilation();
+                }
+
+                break;
         }
     }
 
@@ -240,7 +237,7 @@ export class EmbeddedFileExplorer {
         for (let node of this.treeview.nodes.filter(node1 => !node1.isRootNode())) {
             let startButton = node.getIconButtonByTag("Start");
             let file = node.externalObject;
-            if (!startButton) startButton = node.addIconButton("img_start-dark", () => {
+            if (!startButton) startButton = node.addIconButton("img_start", () => {
                 this.main.onStartFileClicked(file);
             }, "Starte das in dieser Datei enthaltene Hauptprogramm", true);
             startButton.tag = "Start";
@@ -256,7 +253,7 @@ export class EmbeddedFileExplorer {
             let errorCountS: string = ((errorCount == null || errorCount == 0) ? "" : "(" + errorCount + ")");
 
             let node = this.treeview.findNodeByElement(f);
-            node.setRightPartOfCaptionErrors(errorCountS);
+            node?.setRightPartOfCaptionErrors(errorCountS);
         }
     }
 

@@ -1,0 +1,52 @@
+{
+    "loop": {
+        "relative": 0.123,
+        "ms": 9,
+        "steps": 60000005
+    },
+    "fib": {
+        "relative": 0.329,
+        "ms": 25,
+        "steps": 1906865
+    },
+    "instanceCalls": {
+        "relative": 0.2,
+        "ms": 15,
+        "steps": 15000007
+    },
+    "newObjects": {
+        "relative": 0.412,
+        "ms": 31,
+        "steps": 9000005
+    },
+    "bubbleSort": {
+        "relative": 0.117,
+        "ms": 9,
+        "steps": 9042807
+    },
+    "tryCatch": {
+        "relative": 0.633,
+        "ms": 48,
+        "steps": 12000005
+    },
+    "arrayList": {
+        "relative": 0.88,
+        "ms": 67,
+        "steps": 6000008
+    },
+    "virtualCalls": {
+        "relative": 0.337,
+        "ms": 26,
+        "steps": 10080808
+    },
+    "synchronizedCalls": {
+        "relative": 0.927,
+        "ms": 70,
+        "steps": 6000005
+    },
+    "stringConcat": {
+        "relative": 0.174,
+        "ms": 13,
+        "steps": 1200006
+    }
+}

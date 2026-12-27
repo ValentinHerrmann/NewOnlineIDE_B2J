@@ -5,7 +5,7 @@ import { Main } from "../Main.js";
 import jQuery from "jquery";
 import { PruefungManagerForStudentsMessages } from "./PruefungManagerForStudentsMessages.js";
 import { Workspace } from "../../workspace/Workspace.js";
-import { JUnitTestrunner } from "../../../compiler/common/testrunner/JUnitTestrunner.js";
+import { Constants } from "../../Constants.js";
 
 type MessagePruefungStart = { pruefung: Pruefung }
 type MessagePruefungStop = { pruefung: Pruefung }
@@ -23,9 +23,15 @@ export class PruefungManagerForStudents {
         jQuery('.jo_projectexplorer').prepend(this.$pruefungLaeuft);
 
         PushClientManager.subscribe("startPruefung", async (message: MessagePruefungStart) => {
+            if (message.pruefung.application != Constants.Application) {
+                return;
+            }
             this.startPruefung(message.pruefung);
         })
         PushClientManager.subscribe("stopPruefung", (message: MessagePruefungStop) => {
+            if (message.pruefung.application != Constants.Application) {
+                return;
+            }
             this.stopPruefung(true);
         })
     }
@@ -41,6 +47,7 @@ export class PruefungManagerForStudents {
                 projectExplorer.fetchAndRenderOwnWorkspaces();
             })
             this.pruefung = null;
+
         }
 
     }
@@ -49,12 +56,12 @@ export class PruefungManagerForStudents {
 
         if (this.pruefung != null) return;
 
-        
+
         let wss: Workspace[] = [];
-        
+
         if (wss.length == 0) {
             await this.main.networkManager.sendUpdatesAsync(true, false, false);
-            
+
             wss = this.main.workspaceList.filter(ws => ws.pruefung_id == pruefung.id);
             if (wss.length == 0) {
                 console.log("Workspace for Puefung not found, retrying...");
@@ -63,7 +70,7 @@ export class PruefungManagerForStudents {
             }
         }
 
-        if(this.pruefung != null) {
+        if (this.pruefung != null) {
             return;
         }
 
@@ -82,14 +89,19 @@ export class PruefungManagerForStudents {
 
         this.main.bottomDiv.errorManager.clearErrors();
         this.main.bottomDiv.console.clear();
-        this.main.jUnitTestrunner.clearOutput();
-        this.main.jUnitTestrunner.clearTree();
+
+        this.main.getCurrentProgrammingLanguage()?.beforeWorkspaceChange(this.main);
+        this.main.getTestRunner()?.clear();
         this.main.disassembler.clear();
 
         projectExplorer.setWorkspaceActive(pruefungWorkspace);
         pruefungWorkspace.saved = false;
 
         this.main.getInterpreter().resetRuntime();
+
+        if (this.main.getSettings().getValue("pruefung.showClassDiagram") == "no") {
+            this.main.rightDiv.setClassDiagramTabVisible(false);
+        }
 
 
         // this.pruefung = pruefung;
@@ -104,7 +116,8 @@ export class PruefungManagerForStudents {
             let request: ReportPruefungStudentStateRequest = { pruefungId: this.pruefung.id, running: true }
             ajaxAsync('/servlet/reportPruefungState', request).then(
                 (response: ReportPruefungStudentStateResponse) => {
-                    if (response.pruefungState != "running") {
+                    // Network errors or error responses carry no pruefungState and must not end the exam mode.
+                    if (response?.pruefungState != null && response.pruefungState != "running") {
                         this.stopPruefung(true);
                     }
                 }
@@ -118,16 +131,12 @@ export class PruefungManagerForStudents {
     }
 
     /**
-     * 
+     * Resolves only after the requests to the server are finished: logout sends its request afterwards,
+     * a request that reaches the server after the logout request fails with 401 (alert "Nicht eingeloggt.").
      * @param renderWorkspaces set to false if user has logged out
-     * @returns 
+     * @returns
      */
     async stopPruefung(renderWorkspaces: boolean) {
-        // this is not done reliably by fetchAndRenderOwnWorkspaces later on, so we call it explicitly here to make sure all changes are sent to the server before we potentially switch to other workspaces
-        this.main.networkManager.savePruefungWorkspace(this.main.currentWorkspace);  
-
-        console.log("Stopping pruefung...");
-
         if (this.timer != null) clearInterval(this.timer);
         this.timer = null;
 
@@ -135,24 +144,33 @@ export class PruefungManagerForStudents {
             return;
         }
 
+        console.log("Stopping pruefung...");
+
+        // this is not done reliably by fetchAndRenderOwnWorkspaces later on, so we call it explicitly here to make sure all changes are sent to the server before we potentially switch to other workspaces
+        let workspaceSaved = this.main.networkManager.savePruefungWorkspace(this.main.currentWorkspace);
+
         this.main.getInterpreter().resetRuntime();
 
-        // if (!renderWorkspaces) {
-            let request: ReportPruefungStudentStateRequest = { pruefungId: this.pruefung.id, running: false }
-            ajaxAsync('/servlet/reportPruefungState', request)
-        // }
+        let request: ReportPruefungStudentStateRequest = { pruefungId: this.pruefung.id, running: false }
+        let stateReported = ajaxAsync('/servlet/reportPruefungState', request);
 
-        
         this.pruefung = null;
+
+        if (this.main.getSettings().getValue("pruefung.showClassDiagram") == "no") {
+            this.main.rightDiv.setClassDiagramTabVisible(true);
+        }
 
         this.main.projectExplorer.workspaceTreeview.setVisible(true);
         jQuery('#pruefunglaeuft').css('display', 'none');
+
+        await Promise.all([workspaceSaved, stateReported]);
 
         if (renderWorkspaces) {
             this.main.workspaceList = [];
             this.main.projectExplorer.renderWorkspaces(this.main.workspaceList);
             await this.main.projectExplorer.fetchAndRenderOwnWorkspaces();
         }
+
 
     }
 

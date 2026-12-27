@@ -137,7 +137,7 @@ export class SynchronizationListElement {
 
     createRightFileModel() {
         if (this.rightSynchroFile != null) {
-            this.rightSynchroFile.monacoModel = monaco.editor.createModel(this.rightSynchroFile.text, "myJava");
+            this.rightSynchroFile.monacoModel = monaco.editor.createModel(this.rightSynchroFile.text, this.manager.monacoLanguageSelector);
         }
     }
 
@@ -151,13 +151,13 @@ export class SynchronizationListElement {
     }
 
     getEmptyMonacoModel(): monaco.editor.ITextModel {
-        return monaco.editor.createModel("", "myJava")
+        return monaco.editor.createModel("", this.manager.monacoLanguageSelector)
     }
 
     pending: boolean = false;
     createLeftFileModel() {
         if (this.leftSynchroFile != null) {
-            this.leftSynchroFile.monacoModel = monaco.editor.createModel(this.leftSynchroFile.text, "myJava");
+            this.leftSynchroFile.monacoModel = monaco.editor.createModel(this.leftSynchroFile.text, this.manager.monacoLanguageSelector);
             this.leftSynchroFile.monacoModel.onDidChangeContent((event) => {
 
                 // throttle comparison to avoid editor-slowdown
@@ -234,7 +234,7 @@ export class SynchronizationListElement {
             if (this.leftSynchroFile.repository_file_version == null) {
                 leftVersionCaption = SynchroListElementMessages.withoutVersion();
             } else {
-                leftVersionCaption = "(V " + this.leftSynchroFile.repository_file_version;
+                leftVersionCaption = "(V " + Number(this.leftSynchroFile.repository_file_version);
                 if (!(this.leftSynchroFile.identical_to_repository_version || this.leftSynchroFile?.text == this.rightSynchroFile?.text)) {
                     leftVersionCaption += `<span class="jo_synchro_withChanges"> ${SynchroListElementMessages.withChanges()}</span>`;
                 }
@@ -259,7 +259,7 @@ export class SynchronizationListElement {
         }
 
         let rightCaption = this.rightSynchroFile == null ? "---" : this.rightSynchroFile.name;
-        let rightVersionCaption = this.rightSynchroFile == null ? "" : ("(V " + this.rightSynchroFile.repository_file_version 
+        let rightVersionCaption = this.rightSynchroFile == null ? "" : ("(V " + Number(this.rightSynchroFile.repository_file_version) 
             + (this.rightSynchroFile?.pathChanged ? `, <span class="jo_synchro_otherPath">neuer Pfad</span>` : "")
             + ")");
         if (this.rightSynchroFile?.state == "deleted") {
@@ -383,8 +383,10 @@ export class SynchronizationListElement {
         this.$buttonLeftDiv.append($spacer1);
 
 
-        this.$leftFileDiv.append(jQuery(`<div class="jo_synchro_filename">${leftCaption}<span class="jo_synchro_fileVersion">${leftVersionCaption}</span></div>`));
-        this.$rightFileDiv.append(jQuery(`<div class="jo_synchro_filename">${rightCaption}<span class="jo_synchro_fileVersion">${rightVersionCaption}</span></div>`));
+        this.$leftFileDiv.append(jQuery('<div class="jo_synchro_filename"></div>').text(leftCaption)
+            .append(jQuery(`<span class="jo_synchro_fileVersion">${leftVersionCaption}</span>`)));
+        this.$rightFileDiv.append(jQuery('<div class="jo_synchro_filename"></div>').text(rightCaption)
+            .append(jQuery(`<span class="jo_synchro_fileVersion">${rightVersionCaption}</span>`)));
 
         if (needsMerge) {
             this.$markAsMergedButtonDiv = jQuery(`<div class="jo_synchro_button jo_synchro_markAsMergedButton">${SynchroListElementMessages.markAsMerged()}</div>`);

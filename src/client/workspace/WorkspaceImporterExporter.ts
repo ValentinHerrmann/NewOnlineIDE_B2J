@@ -5,13 +5,18 @@ import { SpritesheetData } from "../spritemanager/SpritesheetData";
 import { GUIFile } from "./File";
 import { Workspace } from "./Workspace";
 import { Treeview } from "../../tools/components/treeview/Treeview";
-import { IMain } from "../../compiler/common/IMain";
 import { MainBase } from "../main/MainBase";
 import { TreeviewNode } from "../../tools/components/treeview/TreeviewNode";
 import { WorkspaceImportMessages } from "../main/gui/language/WorkspaceImportMessages";
 import { NetworkManager } from "../communication/NetworkManager";
-import { SpriteManager } from "../spritemanager/SpriteManager";
+import { uploadSpritesheet } from "../spritemanager/gui/SpritesheetUploader";
 import { ProgressIndicator } from "../main/gui/ProgressIndicator";
+import JSZip from "jszip";
+import type { ExportedUserLibrary } from "../userlibraries/UserLibraryData.js";
+import type { ClientUserLibraryManager } from "../userlibraries/ClientUserLibraryManager.js";
+import type { UserLibrary } from "../userlibraries/UserLibrary.js";
+import { UserLibraryService } from "../userlibraries/UserLibraryService.js";
+import { UserLibraryMessages } from "../userlibraries/language/UserLibraryMessages.js";
 
 export type ExportedWorkspace = {
     name: string;
@@ -22,11 +27,14 @@ export type ExportedWorkspace = {
     parent_folder_id?: number;
     isFolder?: boolean;
     isSelected?: boolean;
+    /** user library versions the workspace uses (only Online-IDE; optional, older export files don't have it) */
+    userLibraries?: ExportedUserLibrary[];
 }
 
 export type ExportedFile = {
     name: string;
     text: string;
+    id: number;
 
     is_copy_of_id?: number,
     repository_file_version?: number,
@@ -39,6 +47,15 @@ export type ExportedFile = {
 
 export class WorkspaceExporter {
 
+    /**
+     * Set by the Online-IDE (the embedded IDE has no user libraries): exported workspaces contain the library
+     * versions they use
+     */
+    static userLibraryManager?: ClientUserLibraryManager;
+
+    /** number of library versions which couldn't be loaded during the last exports (see exportWorkspace) */
+    static missingLibraryVersions: number = 0;
+
     static async exportAllWorkspaces(main: Main): Promise<ExportedWorkspace[]> {
         let exportedWorkspaces: ExportedWorkspace[] = [];
         for (let ws of main.projectExplorer.workspaceTreeview.rootNode.getOrderedNodeListRecursively().map(node => <Workspace>node.externalObject)) {
@@ -46,6 +63,64 @@ export class WorkspaceExporter {
             exportedWorkspaces.push(exportedWorkspace);
         }
         return exportedWorkspaces;
+    }
+
+    static async exportAllWorkspacesToZipfile(main: Main): Promise<JSZip> {
+        let zipfile = new JSZip();
+
+        let workspaces = main.projectExplorer.workspaceTreeview.rootNode.getOrderedNodeListRecursively().map(node => <Workspace>node.externalObject);
+        let workspaceToNameMap: Map<number, string> = this.getUniqueNames(workspaces);
+
+        let folderStack: JSZip[] = [zipfile];
+        let folderIdStack: number[] = [undefined];
+
+        for (let ws of workspaces) {
+            let name = workspaceToNameMap.get(ws.id);
+            console.log("Exporting workspace: " + name + " (id: " + ws.id + ", parent_folder_id: " + ws.parent_folder_id + ")");
+            while(ws.parent_folder_id != folderIdStack[folderIdStack.length - 1] && folderStack.length > 1) {
+                folderStack.pop();
+                folderIdStack.pop();
+            }
+
+            if (ws.isFolder) {
+                let newFolder = folderStack[folderStack.length - 1].folder(name);
+                folderStack.push(newFolder);
+                folderIdStack.push(ws.id);
+            } else {
+                await WorkspaceExporter.exportWorkspaceIntoZipfile(ws, folderStack[folderStack.length - 1], workspaceToNameMap);
+            }
+        }
+
+        let allWorkspacesJson = await WorkspaceExporter.exportAllWorkspaces(main);
+        zipfile.file("all_workspaces.json", JSON.stringify(allWorkspacesJson, null, 2));
+
+        return zipfile;
+    }
+
+    static getUniqueNames(workspacesOrFiles: (Workspace | GUIFile)[]): Map<number, string> {
+        let folderToNameListMap: Map<number, string[]> = new Map();
+        let workspaceToNameMap: Map<number, string> = new Map();
+
+        for (let ws of workspacesOrFiles) {
+
+            let folder_id = ws.parent_folder_id ?? -1;
+            let nameList = folderToNameListMap.get(folder_id);
+            if (nameList == null) {
+                nameList = [];
+                folderToNameListMap.set(folder_id, nameList);
+            }
+
+            let name = ws.name;
+            let i = 1;
+            while (nameList.includes(name)) {
+                name = ws.name + " (" + i + ")";
+                i++;
+            }
+            nameList.push(name);
+            workspaceToNameMap.set(ws.id, name);
+
+        }
+        return workspaceToNameMap;
     }
 
 
@@ -73,9 +148,9 @@ export class WorkspaceExporter {
         if (workspace.spritesheetId) {
             try {
                 let sd: SpritesheetData = new SpritesheetData();
-                await sd.load(workspace.spritesheetId);
-                if(sd.zipFile != null) spritesheetBase64 = bytesToBase64(sd.zipFile);
-            } catch (ex){
+                await sd.load(workspace.spritesheetId, false);
+                if (sd.zipFile != null) spritesheetBase64 = bytesToBase64(sd.zipFile);
+            } catch (ex) {
                 console.log("Hier!");
             }
         }
@@ -87,14 +162,97 @@ export class WorkspaceExporter {
             settings: workspace.settings,
             spritesheetBase64: spritesheetBase64,
             parent_folder_id: workspace.parent_folder_id,
-            isFolder: workspace.isFolder
+            isFolder: workspace.isFolder,
+            userLibraries: await WorkspaceExporter.exportUserLibraries(workspace)
         }
     }
+
+    /**
+     * Each exported workspace contains the library versions it uses (with their files), so that it can be imported
+     * into other schools and servers. Versions which can't be loaded are left out (missingLibraryVersions).
+     */
+    /**
+     * Tells the user if library versions couldn't be exported (call after an export)
+     */
+    static reportMissingLibraries() {
+        if (WorkspaceExporter.missingLibraryVersions > 0) {
+            alert(UserLibraryMessages.librariesNotExported(WorkspaceExporter.missingLibraryVersions));
+        }
+        WorkspaceExporter.missingLibraryVersions = 0;
+    }
+
+    static async exportUserLibraries(workspace: Workspace): Promise<ExportedUserLibrary[] | undefined> {
+        let manager = WorkspaceExporter.userLibraryManager;
+        let ids = workspace.userLibraryVersionIds ?? [];
+        if (!manager || ids.length == 0 || workspace.isFolder) return undefined;
+        let libraries: UserLibrary[] = [];
+        try {
+            libraries = await manager.loadVersions(ids);
+        } catch (e) {
+            console.warn("Couldn't load user libraries for export: ", e);
+        }
+        WorkspaceExporter.missingLibraryVersions += ids.length - libraries.length;
+        let result: ExportedUserLibrary[] = [];
+        for (let library of libraries) {
+            let api: string | undefined;
+            try {
+                api = await UserLibraryService.getApi(library.versionId);
+            } catch (e) { }
+            result.push({
+                originUuid: library.info.origin_uuid,
+                name: library.name,
+                description: library.info.description ?? "",
+                language: library.language,
+                pythonPackage: library.pythonPackage,
+                authorName: library.info.author_name,
+                version: library.version,
+                publishedAt: library.publishedAt,
+                systemLibraries: library.systemLibraries,
+                files: library.filesData,
+                api
+            });
+        }
+        return result;
+    }
+
+    static async exportWorkspaceIntoZipfile(workspace: Workspace, zipFile: JSZip, uniqueWorkspaceNames: Map<number, string>): Promise<void> {
+        let name = uniqueWorkspaceNames.get(workspace.id);
+        zipFile = zipFile.folder(name);
+        if (workspace.spritesheetId) {
+            try {
+                let sd: SpritesheetData = new SpritesheetData();
+                await sd.load(workspace.spritesheetId, false);
+                if (sd.zipFile != null) zipFile.file("spritesheet.zip", sd.zipFile);
+            } catch (ex) {
+            }
+        }
+
+        let uniqueFileNames: Map<number, string> = WorkspaceExporter.getUniqueNames(workspace.getFiles());
+        let folderStack: JSZip[] = [zipFile];
+        let folderIdStack: number[] = [undefined];
+
+        for (let file of workspace.getFiles()) {
+            let filename = uniqueFileNames.get(file.id);
+            console.log("      Exporting file: " + filename + " (id: " + file.id + ", parent_folder_id: " + file.parent_folder_id + ")");
+            while (file.parent_folder_id != folderIdStack[folderIdStack.length - 1] && folderStack.length > 1) {
+                folderStack.pop();
+                folderIdStack.pop();
+            }
+            if (file.isFolder) {
+                folderStack.push(folderStack[folderStack.length - 1].folder(filename));
+                folderIdStack.push(file.id);
+            } else {
+                folderStack[folderStack.length - 1].file(filename, file.getText());
+            }
+        }
+    }
+
 
     private static exportFile(file: GUIFile): ExportedFile {
         return {
             name: file.name,
             text: file.getText(),
+            id: file.id,
             identical_to_repository_version: file.identical_to_repository_version,
             is_copy_of_id: file.is_copy_of_id,
             repository_file_version: file.repository_file_version,
@@ -120,7 +278,7 @@ export class WorkspaceImporter {
     }
 
 
-    public async importWorkspaces(workspacesToImport: ExportedWorkspace[], 
+    public async importWorkspaces(workspacesToImport: ExportedWorkspace[],
         targetFolderNode: TreeviewNode<Workspace, number>, progressIndicator?: ProgressIndicator) {
 
         while (!targetFolderNode.isFolder && !targetFolderNode.isRootNode) {
@@ -134,22 +292,22 @@ export class WorkspaceImporter {
         // delete parent_folder_ids if workspacesToImport doesn't contain folder:
         let folderIds: Set<number> = new Set(workspacesToImport.filter(w => w.isFolder).map(w => w.id));
         workspacesToImport.forEach(w => { if (!folderIds.has(w.parent_folder_id)) w.parent_folder_id = null })
-            
-            // order: parents first, children next
-            let orderedWorkspacesToImport: ExportedWorkspace[] = [];
-            let oldLength = -1;
-            let idsDone: Set<number> = new Set();
-            while (orderedWorkspacesToImport.length > oldLength) {
-                oldLength = orderedWorkspacesToImport.length;
-                for (let ws of workspacesToImport) {
-                    if (!idsDone.has(ws.id) && (ws.parent_folder_id == null || idsDone.has(ws.parent_folder_id))) {
+
+        // order: parents first, children next
+        let orderedWorkspacesToImport: ExportedWorkspace[] = [];
+        let oldLength = -1;
+        let idsDone: Set<number> = new Set();
+        while (orderedWorkspacesToImport.length > oldLength) {
+            oldLength = orderedWorkspacesToImport.length;
+            for (let ws of workspacesToImport) {
+                if (!idsDone.has(ws.id) && (ws.parent_folder_id == null || idsDone.has(ws.parent_folder_id))) {
                     orderedWorkspacesToImport.push(ws);
                     idsDone.add(ws.id);
                 }
             }
         }
-        
-        if(progressIndicator){
+
+        if (progressIndicator) {
             progressIndicator.init(0, orderedWorkspacesToImport.length);
             progressIndicator.show();
         }
@@ -160,7 +318,7 @@ export class WorkspaceImporter {
         let newNodes: TreeviewNode<Workspace, number>[] = []
 
         for (let wse of orderedWorkspacesToImport) {
-            if(progressIndicator){
+            if (progressIndicator) {
                 progressIndicator.set(i++);
             }
 
@@ -169,27 +327,40 @@ export class WorkspaceImporter {
 
             let workspace = await this.importWorkspaceWithoutSpritesheet(wse, parent_folder_id);
             await this.importSpritesheet(wse, workspace);
+            await this.importUserLibraries(wse, workspace);
 
-            if(workspace){
-                let iconClass = workspace.repository_id == null ? 'img_workspace-dark' : 'img_workspace-dark-repository';
-                let newNode = parentNode.treeview.addNode(workspace.isFolder, workspace.name, iconClass, workspace);
+            if (workspace) {
+                let newNode = parentNode.treeview.addNode(workspace.isFolder, workspace.name, workspace.getIconClass(), workspace);
                 newNodes.push(newNode);
-                if(workspace.isFolder) oldIdToNewFolderMap.set(wse.id, newNode);
+                if (workspace.isFolder) oldIdToNewFolderMap.set(wse.id, newNode);
             }
 
         }
 
-        if(progressIndicator) progressIndicator.hide();
+        if (progressIndicator) progressIndicator.hide();
 
         newNodes.forEach(nn => nn.setCaptionColor('#00b000'));
 
+    }
+
+    /**
+     * The server links the workspace to library versions: existing ones with the same origin and content, or copies
+     * (see servlet importUserLibraries)
+     */
+    private async importUserLibraries(wse: ExportedWorkspace, ws: Workspace) {
+        if (!this.networkManager || wse.isFolder || !ws || !wse.userLibraries || wse.userLibraries.length == 0) return;
+        try {
+            ws.userLibraryVersionIds = await UserLibraryService.importLibraries(ws.id, wse.userLibraries);
+        } catch (e) {
+            alert(UserLibraryMessages.librariesNotImported((<Error>e).message));
+        }
     }
 
     private async importSpritesheet(wse: ExportedWorkspace, ws: Workspace) {
         if (this.networkManager && !wse.isFolder && wse.spritesheetBase64 && ws != null) {
             let zipFile = base64ToBytes(wse.spritesheetBase64);
             try {
-                let spritesheetId = await SpriteManager.uploadSpritesheet(zipFile, ws.id, false);
+                let spritesheetId = await uploadSpritesheet(zipFile, ws.id, false);
                 ws.spritesheetId = spritesheetId;
             } catch (e) { }
         }
@@ -209,10 +380,31 @@ export class WorkspaceImporter {
 
         if (success) {
             this.main.addWorkspace(ws);
+
+            let oldIdToFileMap: Map<number, GUIFile> = new Map();
+            let exportedFileToFileMap: Map<ExportedFile, GUIFile> = new Map();
+
             for (let exportedFile of wse.modules) {
                 let file = await this.importFile(exportedFile, ws);
-                if (file) ws.addFile(file);
+                if (file) {
+                    ws.addFile(file);
+                    oldIdToFileMap.set(exportedFile.id, file);
+                    exportedFileToFileMap.set(exportedFile, file);
+                }
             }
+
+            for (let exportedFile of wse.modules) {
+                let file = exportedFileToFileMap.get(exportedFile);
+                if (file && exportedFile.parent_folder_id) {
+                    let parentFile = oldIdToFileMap.get(exportedFile.parent_folder_id);
+                    if (parentFile) {
+                        file.parent_folder_id = parentFile.id;
+                        file.setSaved(false);
+                    }
+                }
+            }
+
+            this.networkManager?.sendUpdatesAsync(true);
 
             return ws;
         }
@@ -228,10 +420,10 @@ export class WorkspaceImporter {
         file.is_copy_of_id = ef.is_copy_of_id;
         file.repository_file_version = ef.repository_file_version;
         file.isFolder = ef.isFolder || false;
-        file.parent_folder_id = ef.parent_folder_id || null;
+        file.parent_folder_id = null;
 
         if (this.networkManager) {
-            let success = this.networkManager.sendCreateFile(file, ws, this.owner_id);
+            let success = await this.networkManager.sendCreateFile(file, ws, this.owner_id);
             if (!success) file = null;
         }
 

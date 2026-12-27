@@ -1,31 +1,21 @@
-import Jimp from 'jimp';
+import { Jimp } from 'jimp';
 
 //let extrudeMarginInformation = [];
 // type { left: number, top: number, width: number, height: number, marginWidth: number}
 
 
 
-export function extrudeMargin(extrudeMarginInformation, filename1){
+export async function extrudeMargin(extrudeMarginInformation, filename1){
 
     if(extrudeMarginInformation.length > 0){
-        Jimp.read(filename1, (err, image) => {
-            if (err) throw err;
+        const image = await Jimp.read(filename1);
 
-            for(let i = 0; i < extrudeMarginInformation.length; i++){
+        for(let emi of extrudeMarginInformation){
+            extrudeMarginIntern(image, emi);
+        }
 
-                let emi = extrudeMarginInformation[i];
-
-                extrudeMarginIntern(image, emi);
-
-            }
-
-              image.write(filename1);
-          });
-
-
-
+        await image.write(filename1);
     }
-
 
 }
 

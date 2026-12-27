@@ -2,7 +2,6 @@ import * as THREE from 'three';
 
 import { CallbackParameter } from "../../../../common/interpreter/CallbackParameter";
 import { Thread } from "../../../../common/interpreter/Thread";
-import { ThreadState } from "../../../../common/interpreter/ThreadState";
 import { JRC } from "../../../language/JavaRuntimeLibraryComments";
 import { LibraryDeclarations } from "../../../module/libraries/DeclareType";
 import { NonPrimitiveType } from "../../../types/NonPrimitiveType";
@@ -21,14 +20,14 @@ import { CallbackFunction } from '../../../../common/interpreter/StepFunction';
 export class RobotClass extends ObjectClass {
 
     static __javaDeclarations: LibraryDeclarations = [
-        { type: "declaration", signature: "class Robot extends Object", comment: JRC.robotClassComment },
+        { type: "declaration", package: "robot", signature: "class Robot extends Object", comment: JRC.robotClassComment },
 
         { type: "method", signature: "Robot()", java: RobotClass.prototype._jc$_constructor_$Robot$, comment: JRC.robotEmptyConstructorComment },
         { type: "method", signature: "Robot(int startX, int startY)", java: RobotClass.prototype._jc$_constructor_$Robot$int$int, comment: JRC.robotConstructorStartXStartY },
         { type: "method", signature: "Robot(int startX, int startY, int worldX, int worldY)", java: RobotClass.prototype._jc$_constructor_$Robot$int$int$int$int, comment: JRC.robotConstructorStartXStartYWorldXWorldY },
         { type: "method", signature: "Robot(int startX, int startY, string initialWorld)", java: RobotClass.prototype._jc$_constructor_$Robot$int$int$string, comment: JRC.robotConstructorStartXStartYinitialWorld },
 
-        { type: "method", signature: "RobotWorld getWelt()", native: RobotClass.prototype._getWelt, comment: JRC.robotGetWelt },
+        { type: "method", signature: "robot.RobotWorld getWelt()", native: RobotClass.prototype._getWelt, comment: JRC.robotGetWelt },
         { type: "method", signature: "void rechtsDrehen()", native: RobotClass.prototype._rechtsDrehen, comment: JRC.robotRechtsDrehen },
         { type: "method", signature: "void linksDrehen()", native: RobotClass.prototype._linksDrehen, comment: JRC.robotLinksDrehen },
         { type: "method", signature: "void schritt()", native: RobotClass.prototype._schritt, comment: JRC.robotSchritt },
@@ -122,18 +121,15 @@ export class RobotClass extends ObjectClass {
 
             new RobotWorldClass()._cj$_constructor_$RobotWorld$int$int(t, async () => {
                 this.robotWorld = t.s.pop();
-                t.state = ThreadState.waiting;
+                const token = t.block();
                 await this.init(startX, startY);
-                t.state = ThreadState.running;
-                if (callback) callback();
-                return;
+                if (t.unblock(token) && callback) callback();
             }, worldX, worldY);
             return;
         } else {
-            t.state = ThreadState.waiting;
+            const token = t.block();
             this.init(startX, startY).then(() => {
-                t.state = ThreadState.running;
-                if (callback) callback();
+                if (t.unblock(token) && callback) callback();
             })
             return;
         }
@@ -330,8 +326,7 @@ export class RobotClass extends ObjectClass {
 
     _mj$beenden$void$(t: Thread, callback: CallbackParameter) {
         t.scheduler.interpreter.printManager?.print(JRC.robotStoppedProgram(), true, 0x808080);
-        t.state = ThreadState.terminated;
-        t.scheduler.exit(0);
+        t.scheduler.interpreter.exit(0);
     }
 
     _nichtIstWand() {
